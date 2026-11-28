@@ -647,13 +647,7 @@ export const OneNoteWorkspace: React.FC<OneNoteWorkspaceProps> = ({
           }`}
         >
           {activeNote ? (
-            <div
-              className={`w-full py-6 sm:py-8 flex flex-col flex-1 transition-all duration-200 ${
-                isWideCanvas
-                  ? 'max-w-none px-6 sm:px-12 lg:px-16'
-                  : 'max-w-4xl mx-auto px-4 sm:px-8'
-              }`}
-            >
+            <div className={`w-full py-6 sm:py-8 flex flex-col flex-1 overflow-x-hidden ${isWideCanvas ? 'px-6 sm:px-10 lg:px-14' : 'max-w-4xl mx-auto px-4 sm:px-8'}`}>
               {/* Signature Microsoft OneNote Page Header */}
               <div className="mb-6 pb-2 border-b border-slate-300 dark:border-neutral-700 w-full">
                 <input

@@ -1,9 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import { BlockItem as BlockItemType, BlockType, NoteItem } from '../../types/note';
 import { BlockItem } from './BlockItem';
 import { SlashMenu } from './SlashMenu';
 import { TableOfContents } from './TableOfContents';
+import { getDefaultInteractiveData } from '../slash-blocks/InteractiveFrameworkBlocks';
+
+export function stripSlashToken(content: string, query: string): string {
+  if (
+    content.startsWith('/') &&
+    !content.startsWith('//') &&
+    !content.startsWith('/ ') &&
+    !content.includes('\n')
+  ) {
+    return '';
+  }
+
+  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const slashTokenRegex = query
+    ? new RegExp(`(^|\\n|[ \\t])\\/${escapedQuery}(?=\\s|$)`)
+    : /(^|\n|[ \t])\/[^\s/]*(?=\s|$)/;
+
+  return content.replace(slashTokenRegex, (_, prefix) =>
+    prefix === '\n' ? '\n' : ''
+  );
+}
 
 interface BlockEditorProps {
   note: NoteItem;
@@ -38,7 +59,23 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
 
   const [focusTarget, setFocusTarget] = useState<{ id: string; pos?: 'start' | 'end' | number } | null>(null);
 
+  useEffect(() => {
+    setSlashMenuState({
+      isOpen: false,
+      blockIndex: 0,
+      position: { top: 0, left: 0 },
+      query: ''
+    });
+    setFocusTarget(null);
+  }, [note.id]);
+
   const blocks = note.blocks.length > 0 ? note.blocks : [{ id: `b-${Date.now()}`, type: 'paragraph' as const, content: '' }];
+
+  const handleCloseSlash = () => {
+    setSlashMenuState((prev) =>
+      prev.isOpen ? { ...prev, isOpen: false, query: '' } : prev
+    );
+  };
 
   const handleUpdateBlock = (index: number, updated: BlockItemType) => {
     const newBlocks = [...blocks];
@@ -47,6 +84,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
   };
 
   const handleDeleteBlock = (index: number) => {
+    handleCloseSlash();
     if (blocks.length <= 1) {
       const emptyBlock: BlockItemType = { id: `b-${Date.now()}`, type: 'paragraph', content: '' };
       onChange([emptyBlock]);
@@ -75,6 +113,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
   };
 
   const handleSplitBlock = (index: number, splitPos: number) => {
+    handleCloseSlash();
     const currentBlock = blocks[index];
     const beforeText = currentBlock.content.slice(0, splitPos);
     const afterText = currentBlock.content.slice(splitPos);
@@ -119,6 +158,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
   };
 
   const handleMergeWithPrevious = (index: number) => {
+    handleCloseSlash();
     if (index === 0) return;
     const currentBlock = blocks[index];
     const prevBlock = blocks[index - 1];
@@ -146,18 +186,26 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     }
   };
 
-  const handleTriggerSlash = (index: number, position: { top: number; left: number }) => {
+  const handleTriggerSlash = (
+    index: number,
+    position: { top: number; left: number },
+    query = ''
+  ) => {
     setSlashMenuState({
       isOpen: true,
       blockIndex: index,
       position,
-      query: ''
+      query
     });
   };
 
   const handleSelectSlashCommand = (type: BlockType) => {
     const { blockIndex } = slashMenuState;
     const targetBlock = blocks[blockIndex];
+    if (!targetBlock) {
+      handleCloseSlash();
+      return;
+    }
 
     let subpageId: string | undefined;
     if (type === 'subpage' && onCreateSubpage) {
@@ -167,7 +215,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     const updated: BlockItemType = {
       ...targetBlock,
       type,
-      content: targetBlock.content.replace('/', ''),
+      content: stripSlashToken(targetBlock.content, slashMenuState.query || ''),
       subpageId
     };
 
@@ -240,8 +288,18 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
       };
     }
 
+    const defaultInteractive = getDefaultInteractiveData(type);
+    if (defaultInteractive !== undefined) {
+      updated.interactiveData = defaultInteractive;
+    }
+
     handleUpdateBlock(blockIndex, updated);
-    setSlashMenuState((prev) => ({ ...prev, isOpen: false }));
+    setSlashMenuState({
+      isOpen: false,
+      blockIndex: 0,
+      position: { top: 0, left: 0 },
+      query: ''
+    });
   };
 
   const handleScrollToBlock = (blockId: string) => {
@@ -270,10 +328,10 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     <div
       onClick={handleContainerClick}
       onTouchEnd={handleContainerClick}
-      className={`relative w-full py-6 transition-all duration-150 cursor-text touch-manipulation ${
+      className={`relative w-full py-2 transition-all duration-150 cursor-text touch-manipulation space-y-1 ${
         fullWidth
-          ? 'max-w-none px-2 sm:px-6 space-y-1'
-          : 'max-w-4xl mx-auto px-4 sm:px-8 space-y-1'
+          ? 'max-w-none'
+          : 'max-w-4xl mx-auto px-4 sm:px-8'
       } min-h-[calc(100vh-140px)]`}
     >
       {/* Table of Contents if note has headings */}
@@ -291,13 +349,17 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           focusTarget={focusTarget}
           onClearFocusTarget={() => setFocusTarget(null)}
           allNotes={allNotes}
+          allBlocks={blocks}
           onUpdate={(updated) => handleUpdateBlock(index, updated)}
           onDelete={() => handleDeleteBlock(index)}
           onInsertAfter={() => handleInsertAfter(index)}
           onSplit={(pos) => handleSplitBlock(index, pos)}
           onMergeWithPrevious={() => handleMergeWithPrevious(index)}
           onNavigate={(dir) => handleNavigateBlock(index, dir)}
-          onTriggerSlash={(pos) => handleTriggerSlash(index, pos)}
+          onTriggerSlash={(pos, query) => handleTriggerSlash(index, pos, query)}
+          onCloseSlash={handleCloseSlash}
+          isSlashMenuOpen={slashMenuState.isOpen && slashMenuState.blockIndex === index}
+          onScrollToBlock={handleScrollToBlock}
           onNavigateSubpage={onNavigateSubpage}
           onInlineTagsFound={onInlineTagsFound}
         />
@@ -329,7 +391,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           query={slashMenuState.query}
           position={slashMenuState.position}
           onSelect={handleSelectSlashCommand}
-          onClose={() => setSlashMenuState((prev) => ({ ...prev, isOpen: false }))}
+          onClose={handleCloseSlash}
         />
       )}
     </div>
