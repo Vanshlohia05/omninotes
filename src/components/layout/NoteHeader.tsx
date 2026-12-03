@@ -229,8 +229,8 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
             </select>
           </div>
 
-          {/* Tags */}
-          <div className="flex items-center gap-1 flex-wrap">
+          {/* Tags (hidden inline on mobile for minimalistic view; accessible via # button) */}
+          <div className="hidden md:flex items-center gap-1 flex-wrap">
             {note.tags.map((tag) => (
               <span
                 key={tag}

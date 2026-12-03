@@ -1604,8 +1604,7 @@ export function App() {
           <div
             className={`flex-1 flex flex-col h-full overflow-hidden ${getFontFamilyClass(activeNote.fontFamily)}`}
             style={{
-              backgroundColor: activeNote.pageColor || undefined,
-              fontSize: `${activeNote.fontSize || 16}px`
+              backgroundColor: activeNote.pageColor || undefined
             }}
           >
             {/* Note Header & Action Controls */}
@@ -1629,7 +1628,10 @@ export function App() {
             />
 
             {/* Note Body: Notion Document Mode or OneNote Infinite Canvas Mode or Timeline or Split */}
-            <div className="flex-1 overflow-y-auto relative scrollbar-thin">
+            <div
+              className="flex-1 overflow-y-auto relative scrollbar-thin"
+              style={{ fontSize: `${activeNote.fontSize || 16}px` }}
+            >
             {isNoteGraphModalOpen && (
               <NoteGraphConnector
                 isModal

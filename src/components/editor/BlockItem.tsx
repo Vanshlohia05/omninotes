@@ -343,9 +343,9 @@ export const BlockItem: React.FC<BlockItemProps> = ({
       }}
       className="group relative flex items-start gap-1 py-1 px-1 rounded-lg transition-colors hover:bg-black/[0.015] dark:hover:bg-white/[0.015] cursor-text touch-manipulation"
     >
-      {/* Block Controls & Drag Handle */}
+      {/* Block Controls & Drag Handle (hidden on mobile so text aligns cleanly to left edge) */}
       <div
-        className={`flex items-center gap-0.5 pt-1 pr-1 select-none transition-opacity ${
+        className={`hidden md:flex items-center gap-0.5 pt-1 pr-1 select-none transition-opacity ${
           isHovered
             ? 'opacity-100 pointer-events-auto'
             : 'opacity-0 pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto'
