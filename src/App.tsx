@@ -285,6 +285,8 @@ export function App() {
   const [showInlineNoteGraph, setShowInlineNoteGraph] = useState(false);
   const [isSidebarCollapsedDesktop, setIsSidebarCollapsedDesktop] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(256);
+  const [isNotesListCollapsedDesktop, setIsNotesListCollapsedDesktop] = useState(false);
+  const [notesListWidth, setNotesListWidth] = useState(320);
 
   const handleConnectNotes = (sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
@@ -1556,13 +1558,24 @@ export function App() {
         />
       ) : (
         <>
-          {/* Pane 2: Middle Notes List */}
+          {/* Pane 2: Middle Notes List (Resizable & Collapsible on Desktop) */}
+          {isNotesListCollapsedDesktop && (
+            <button
+              onClick={() => setIsNotesListCollapsedDesktop(false)}
+              className="hidden md:flex fixed bottom-4 left-4 z-40 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 dark:bg-neutral-800/95 border border-black/10 dark:border-white/10 shadow-md text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-neutral-700 transition"
+              title="Show All Notes List"
+            >
+              <Menu className="w-3.5 h-3.5" />
+              <span>Notes</span>
+            </button>
+          )}
           <div
-            className={`h-full ${
-              mobileView === 'list' ? 'w-full flex' : 'hidden md:flex md:w-80 lg:w-96'
-            } shrink-0 flex-col`}
+            style={{ width: isNotesListCollapsedDesktop ? undefined : notesListWidth }}
+            className={`relative h-full ${
+              mobileView === 'list' ? 'w-full flex' : 'hidden md:flex'
+            } ${isNotesListCollapsedDesktop ? 'md:hidden' : ''} shrink-0 flex-col`}
           >
-            {/* Search + Graph toolbar */}
+            {/* Search + Graph + Hide List toolbar */}
             <div className="flex items-center gap-1.5 px-2 pt-2 pb-1 shrink-0">
               <button
                 onClick={() => setIsSearchOpen(true)}
@@ -1579,6 +1592,13 @@ export function App() {
               >
                 <Share2 className="w-3.5 h-3.5" />
               </button>
+              <button
+                onClick={() => setIsNotesListCollapsedDesktop(true)}
+                title="Hide Notes List"
+                className="hidden md:flex p-1.5 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition"
+              >
+                ‹
+              </button>
             </div>
             <NotesList
               notes={notes}
@@ -1591,6 +1611,26 @@ export function App() {
               onBackToFolders={() => setIsSidebarOpenMobile(true)}
               clusters={userPrefs.clusters}
               onUpdateClusters={(clusters) => updatePrefs({ clusters })}
+            />
+            {/* Desktop drag-resize handle */}
+            <div
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const startX = e.clientX;
+                const startW = notesListWidth;
+                const onMove = (ev: MouseEvent) => {
+                  const next = Math.max(240, Math.min(520, startW + (ev.clientX - startX)));
+                  setNotesListWidth(next);
+                };
+                const onUp = () => {
+                  window.removeEventListener('mousemove', onMove);
+                  window.removeEventListener('mouseup', onUp);
+                };
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+              }}
+              className="hidden md:block absolute top-0 right-0 w-1.5 h-full cursor-col-resize hover:bg-amber-400/50 transition z-10"
+              title="Drag to resize notes list"
             />
           </div>
 
