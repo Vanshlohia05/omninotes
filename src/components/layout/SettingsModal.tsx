@@ -23,6 +23,7 @@ interface SettingsModalProps {
   folders: Folder[];
   gdriveConfig: GDriveConfig;
   onUpdateGDriveConfig: (config: GDriveConfig) => void;
+  onConnectDrive?: () => void;
   onSyncDrive: () => void;
   onRestoreVault: (notes: NoteItem[], folders: Folder[]) => void;
   onResetSampleData: () => void;
@@ -38,6 +39,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   folders,
   gdriveConfig,
   onUpdateGDriveConfig,
+  onConnectDrive,
   onSyncDrive,
   onRestoreVault,
   onResetSampleData,
@@ -122,44 +124,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            OmniNotes stores everything in local IndexedDB (0ms latency, always works offline). To sync across your phone and desktop, connect your Google Drive OAuth Client ID below.
+            OmniNotes stores everything locally on this device (0ms latency, works offline). Connect Google Drive to back up and sync your notes &amp; folders across devices.
           </p>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-              Google OAuth 2.0 Client ID (Optional for Cloud Sync)
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
-                placeholder="apps.googleusercontent.com Client ID..."
-                className="flex-1 text-xs p-2 rounded-lg bg-white dark:bg-neutral-900 border border-black/10 dark:border-white/10 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono text-[11px]"
-              />
-              <button
-                onClick={handleSaveDriveConfig}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 dark:bg-neutral-700 hover:bg-slate-300 dark:hover:bg-neutral-600 text-slate-800 dark:text-slate-100 transition"
-              >
-                Save
-              </button>
+          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {gdriveConfig.isAuthorized && gdriveConfig.lastSyncedAt
+                ? `Synced to Google Drive • ${new Date(gdriveConfig.lastSyncedAt).toLocaleTimeString()}`
+                : gdriveConfig.lastSyncedAt
+                ? `Saved on this device • Last synced ${new Date(gdriveConfig.lastSyncedAt).toLocaleTimeString()}`
+                : 'Saved on this device'}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!gdriveConfig.isAuthorized ? (
+                <button
+                  onClick={onConnectDrive}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-white hover:bg-amber-600 transition shadow-sm"
+                >
+                  <Cloud className="w-3.5 h-3.5" />
+                  {gdriveConfig.lastSyncedAt ? 'Reconnect Google Drive' : 'Connect Google Drive'}
+                </button>
+              ) : (
+                <button
+                  onClick={onSyncDrive}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-white hover:bg-amber-600 transition shadow-sm"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Sync Now
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <div className="text-[11px] text-slate-400">
-              {gdriveConfig.lastSyncedAt
-                ? `Last synced: ${new Date(gdriveConfig.lastSyncedAt).toLocaleTimeString()}`
-                : 'Never synced'}
-            </div>
-            <button
-              onClick={onSyncDrive}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-white hover:bg-amber-600 transition shadow-sm"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Sync to Drive Now
-            </button>
-          </div>
+          {!(import.meta as any).env?.VITE_GOOGLE_CLIENT_ID && (
+            <details className="pt-1">
+              <summary className="text-[10px] text-slate-400 cursor-pointer hover:text-slate-600">
+                Advanced: Custom OAuth Client ID
+              </summary>
+              <div className="flex gap-2 mt-1.5">
+                <input
+                  type="text"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  placeholder="apps.googleusercontent.com Client ID..."
+                  className="flex-1 text-xs p-2 rounded-lg bg-white dark:bg-neutral-900 border border-black/10 dark:border-white/10 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono text-[11px]"
+                />
+                <button
+                  onClick={handleSaveDriveConfig}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 dark:bg-neutral-700 hover:bg-slate-300 dark:hover:bg-neutral-600 text-slate-800 dark:text-slate-100 transition"
+                >
+                  Save
+                </button>
+              </div>
+            </details>
+          )}
         </div>
 
         {/* Section 2: Universal Vault Backup & Restore (Zero-Config Phone Transfer) */}

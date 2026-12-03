@@ -91,6 +91,72 @@ export const gdriveService = {
   },
 
   /**
+   * Pulls remote vault (if any) and merges with local notes & folders,
+   * preserving both versions on edit conflicts.
+   */
+  async pullAndMergeVault(
+    accessToken: string,
+    localNotes: NoteItem[],
+    localFolders: Folder[],
+    lastSyncedAt?: number
+  ): Promise<{ mergedNotes: NoteItem[]; mergedFolders: Folder[]; hadRemoteVault: boolean }> {
+    const folderId = await this.getOrCreateVaultFolder(accessToken);
+    const fileId = await this.findVaultFile(accessToken, folderId);
+    if (!fileId) {
+      return { mergedNotes: localNotes, mergedFolders: localFolders, hadRemoteVault: false };
+    }
+
+    const remote = await this.downloadVault(accessToken, fileId);
+    if (!remote || !Array.isArray(remote.notes)) {
+      return { mergedNotes: localNotes, mergedFolders: localFolders, hadRemoteVault: false };
+    }
+
+    // Merge folders by ID
+    const folderMap = new Map<string, Folder>();
+    localFolders.forEach((f) => folderMap.set(f.id, f));
+    (remote.folders || []).forEach((rf) => {
+      if (!folderMap.has(rf.id)) folderMap.set(rf.id, rf);
+    });
+
+    // Merge notes by ID with conflict preservation
+    const noteMap = new Map<string, NoteItem>();
+    localNotes.forEach((n) => noteMap.set(n.id, n));
+    const syncBaseline = lastSyncedAt || 0;
+
+    for (const rn of remote.notes) {
+      const ln = noteMap.get(rn.id);
+      if (!ln) {
+        noteMap.set(rn.id, rn);
+        continue;
+      }
+
+      const localEdited = ln.updatedAt > syncBaseline;
+      const remoteEdited = rn.updatedAt > syncBaseline;
+      const contentDiffers =
+        ln.title !== rn.title ||
+        JSON.stringify(ln.blocks) !== JSON.stringify(rn.blocks);
+
+      if (localEdited && remoteEdited && contentDiffers) {
+        // Both devices edited this note since last sync — preserve both
+        const conflictCopy: NoteItem = {
+          ...rn,
+          id: `${rn.id}-conflict-${Date.now()}`,
+          title: `${rn.title || 'Untitled'} (Drive Conflict)`,
+        };
+        noteMap.set(conflictCopy.id, conflictCopy);
+      } else if (rn.updatedAt > ln.updatedAt) {
+        noteMap.set(rn.id, rn);
+      }
+    }
+
+    return {
+      mergedNotes: Array.from(noteMap.values()),
+      mergedFolders: Array.from(folderMap.values()),
+      hadRemoteVault: true,
+    };
+  },
+
+  /**
    * Uploads vault payload to Google Drive (creates or updates)
    */
   async uploadVault(

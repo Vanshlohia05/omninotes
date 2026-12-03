@@ -272,7 +272,7 @@ export function App() {
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>('nb-cs');
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [gdriveConfig, setGdriveConfig] = useState<GDriveConfig>({
-    clientId: '',
+    clientId: (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '',
     apiKey: '',
     isAuthorized: false
   });
@@ -901,21 +901,76 @@ export function App() {
     setMobileView('note');
   }, []);
 
-  // Google Drive Manual Sync trigger
-  const handleSyncDrive = async () => {
-    if (!gdriveConfig.accessToken) {
-      alert('To enable Google Drive cloud sync, add a Google OAuth Client ID in settings or GIS token.');
+  // Google Drive Two-Way Sync (Pull before Push, preserve conflicts)
+  const handleSyncDrive = async (overrideToken?: string) => {
+    const token = overrideToken || gdriveConfig.accessToken;
+    if (!token) {
+      alert('Please click "Connect Google Drive" (or "Reconnect Google Drive") first.');
       return;
     }
     try {
-      const res = await gdriveService.uploadVault(gdriveConfig.accessToken, notes, folders);
-      const updatedConfig = { ...gdriveConfig, lastSyncedAt: res.timestamp };
+      const { mergedNotes, mergedFolders } = await gdriveService.pullAndMergeVault(
+        token,
+        notes,
+        folders,
+        gdriveConfig.lastSyncedAt
+      );
+
+      setNotes(mergedNotes);
+      setFolders(mergedFolders);
+      await Promise.all([
+        ...mergedNotes.map((n) => dbService.saveNote(n)),
+        ...mergedFolders.map((f) => dbService.saveFolder(f)),
+      ]);
+
+      const res = await gdriveService.uploadVault(token, mergedNotes, mergedFolders);
+      const updatedConfig: GDriveConfig = {
+        ...gdriveConfig,
+        accessToken: token,
+        isAuthorized: true,
+        lastSyncedAt: res.timestamp,
+      };
       setGdriveConfig(updatedConfig);
-      await dbService.saveSetting('gdriveConfig', updatedConfig);
-      alert('OmniNotes Vault successfully synced to Google Drive!');
+      // Persist metadata only (keep short-lived accessToken in memory)
+      await dbService.saveSetting('gdriveConfig', {
+        ...updatedConfig,
+        accessToken: undefined,
+        isAuthorized: false,
+      });
     } catch (err: any) {
-      alert(`Sync failed: ${err.message}`);
+      const msg = String(err?.message || err);
+      if (msg.includes('401') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('token')) {
+        setGdriveConfig((prev) => ({ ...prev, accessToken: undefined, isAuthorized: false }));
+        alert('Google Drive session expired. Your edits are saved on this device — click "Reconnect Google Drive" to resume sync.');
+      } else {
+        alert(`Sync failed (edits remain saved on this device): ${msg}`);
+      }
     }
+  };
+
+  const handleConnectGoogleDrive = () => {
+    const clientId = gdriveConfig.clientId || (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '';
+    if (!clientId) {
+      alert('Google OAuth Client ID is not configured (VITE_GOOGLE_CLIENT_ID).');
+      return;
+    }
+    const client = gdriveService.initTokenClient(clientId, (tokenResponse: any) => {
+      if (tokenResponse?.access_token) {
+        const token = tokenResponse.access_token;
+        setGdriveConfig((prev) => ({
+          ...prev,
+          clientId,
+          accessToken: token,
+          isAuthorized: true,
+        }));
+        handleSyncDrive(token);
+      }
+    });
+    if (!client) {
+      alert('Google Sign-In script is still loading. Please try again in a moment.');
+      return;
+    }
+    client.requestAccessToken();
   };
 
   // Subpage Creator helper for Notion-style child pages
@@ -1688,7 +1743,8 @@ export function App() {
         folders={folders}
         gdriveConfig={gdriveConfig}
         onUpdateGDriveConfig={setGdriveConfig}
-        onSyncDrive={handleSyncDrive}
+        onConnectDrive={handleConnectGoogleDrive}
+        onSyncDrive={() => handleSyncDrive()}
         onRestoreVault={handleRestoreVault}
         onResetSampleData={handleResetSampleData}
         onEmptyTrash={handleEmptyTrash}
