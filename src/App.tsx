@@ -1337,6 +1337,7 @@ export function App() {
             setSelectedFilter(f);
             setSidebarMode('notes');
             setAppView('notes');
+            setIsNotesListCollapsedDesktop(false);
             setIsSidebarOpenMobile(false);
             setMobileView('list');
           }}
@@ -1562,11 +1563,10 @@ export function App() {
           {isNotesListCollapsedDesktop && (
             <button
               onClick={() => setIsNotesListCollapsedDesktop(false)}
-              className="hidden md:flex fixed bottom-4 left-4 z-40 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 dark:bg-neutral-800/95 border border-black/10 dark:border-white/10 shadow-md text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-neutral-700 transition"
+              className="hidden md:flex flex-col items-center justify-start pt-3 w-7 h-full shrink-0 border-r border-black/10 dark:border-white/10 bg-[#F3F3F3] dark:bg-[#1A1A1C] hover:bg-amber-50 dark:hover:bg-neutral-800 text-slate-500 hover:text-amber-600 transition"
               title="Show All Notes List"
             >
-              <Menu className="w-3.5 h-3.5" />
-              <span>Notes</span>
+              <span className="text-sm font-bold leading-none">›</span>
             </button>
           )}
           <div
