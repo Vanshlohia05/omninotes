@@ -337,7 +337,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     <div
       onClick={handleContainerClick}
       onTouchEnd={handleContainerClick}
-      className={`relative w-full py-2 transition-all duration-150 cursor-text touch-manipulation space-y-1 ${
+      className={`relative w-full py-2 transition-all duration-150 cursor-text touch-manipulation space-y-0.5 ${
         fullWidth
           ? 'max-w-none'
           : 'max-w-4xl mx-auto px-4 sm:px-8'

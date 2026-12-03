@@ -632,6 +632,36 @@ export async function fetchActiveTasks(): Promise<TaskItem[]> {
       calloutColor: '#F3E8FF'
     },
     {
+      id: 'mg-h1-v2-graph',
+      type: 'h1',
+      content: '11. Obsidian-Style Graph View & Note-to-Note Connector (/note-graph)'
+    },
+    {
+      id: 'mg-p-v2-graph',
+      type: 'paragraph',
+      content: 'Visualize your entire knowledge base as an interactive force-directed graph (Large nodes = Folders, Medium = Notes, Small = Tags), or type /note-graph inside any note or notebook page to embed a scrollable, resizable graph box. Type even a single letter to connect any note title or heading bidirectionally.'
+    },
+    {
+      id: 'mg-h1-v2-search-cluster',
+      type: 'h1',
+      content: '12. Dynamic Global Search (⌘K) & Thread Clustering'
+    },
+    {
+      id: 'mg-p-v2-search-cluster',
+      type: 'paragraph',
+      content: 'Press ⌘K / Ctrl+K or tap the top search bar to search across Notes, Notebook Pages, Tasks, Folders, Tags, and Contacts. Right-click (PC) or long-press (Mobile) notes in All Notes or Folders to group them into collapsible clusters or auto-group by shared #tags without deleting or merging anything.'
+    },
+    {
+      id: 'mg-h1-v2-personalization',
+      type: 'h1',
+      content: '13. Personalized Workspace, Quick Dump & Resizable Sidebar'
+    },
+    {
+      id: 'mg-p-v2-personalization',
+      type: 'paragraph',
+      content: 'Choose only the tools you need during onboarding, right-click any sidebar module to hide it (restore anytime in Settings → Manage Workspace Features), drag the sidebar edge to resize or collapse it to the corner, and use the ⚡ Brain Dump folder for instant thought capture.'
+    },
+    {
       id: 'mg-p-conclusion',
       type: 'paragraph',
       content: 'OmniNotes gives you the speed and beauty of Apple Notes, the modular block power of Notion, the spatial canvas of Microsoft OneNote, and the ultimate Life OS productivity toolkit. Enjoy writing!'
