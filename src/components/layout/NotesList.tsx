@@ -142,7 +142,7 @@ export const NotesList: React.FC<NotesListProps> = ({
   };
 
   return (
-    <div className="w-full md:w-80 lg:w-96 flex flex-col h-full border-r border-black/10 dark:border-white/10 bg-[#FAFAFA] dark:bg-[#1C1C1E]">
+    <div className="w-full flex flex-col flex-1 min-h-0 border-r border-black/10 dark:border-white/10 bg-[#FAFAFA] dark:bg-[#1C1C1E]">
       {/* Top Search & Actions */}
       <div className="p-3 border-b border-black/5 dark:border-white/5 space-y-2">
         <div className="flex items-center justify-between">

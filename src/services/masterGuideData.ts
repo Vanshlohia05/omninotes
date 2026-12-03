@@ -662,6 +662,41 @@ export async function fetchActiveTasks(): Promise<TaskItem[]> {
       content: 'Choose only the tools you need during onboarding, right-click any sidebar module to hide it (restore anytime in Settings → Manage Workspace Features), drag the sidebar edge to resize or collapse it to the corner, and use the ⚡ Brain Dump folder for instant thought capture.'
     },
     {
+      id: 'mg-h1-v2-all-slash',
+      type: 'h1',
+      content: '14. Complete Slash Command & Embed Directory (/)'
+    },
+    {
+      id: 'mg-p-v2-all-slash-intro',
+      type: 'paragraph',
+      content: 'Type "/" on any empty line to insert rich blocks, live embeds, and interactive frameworks:'
+    },
+    {
+      id: 'mg-bullet-slash-media',
+      type: 'bullet',
+      content: '📺 Media & Web Embeds: /youtube (embed any YouTube video), /webview (live interactive website/Wikipedia iframe), /bookmark (rich link preview card), /image (upload or paste image URL).'
+    },
+    {
+      id: 'mg-bullet-slash-text',
+      type: 'bullet',
+      content: '✍️ Text & Structure: /h1 /h2 /h3 /h4 (headings), /bullet /number /task (lists & checkboxes), /toggle (collapsible section), /quote (styled quote), /callout (highlighted info box), /divider (horizontal line), /toc (auto Table of Contents).'
+    },
+    {
+      id: 'mg-bullet-slash-code',
+      type: 'bullet',
+      content: '💻 Technical & Data: /table (editable spreadsheet grid), /code (syntax code block), /equation (math formula block), /html (live rendered HTML snippet), /timeline (visual milestone tracker).'
+    },
+    {
+      id: 'mg-bullet-slash-links',
+      type: 'bullet',
+      content: '🔗 Knowledge Graph & Pages: /note-graph (scrollable, resizable Note-to-Note Graph box), /subpage (create nested child page), /link-to-page (link to another note).'
+    },
+    {
+      id: 'mg-bullet-slash-lifeos',
+      type: 'bullet',
+      content: '🚀 Life OS & Productivity Frameworks: /habit (daily streak widget), /kanban (To Do / Doing / Done board), /gtd (Getting Things Done), /okr (Objectives & Key Results), /budget (50/30/20 ledger), /kakeibo (Japanese money journal), /mood-tracker (energy & sleep log), /six-hats (Six Thinking Hats), /weekly-review (wins & priorities), /capsule-wardrobe (outfit planner), /media-tracker (books & podcasts), /calendar (date-stamped block).'
+    },
+    {
       id: 'mg-p-conclusion',
       type: 'paragraph',
       content: 'OmniNotes gives you the speed and beauty of Apple Notes, the modular block power of Notion, the spatial canvas of Microsoft OneNote, and the ultimate Life OS productivity toolkit. Enjoy writing!'
