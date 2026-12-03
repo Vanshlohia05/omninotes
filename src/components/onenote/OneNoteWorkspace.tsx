@@ -23,6 +23,7 @@ import { Notebook, NotebookUnit, NotebookChapter, ONENOTE_TAB_COLORS } from '../
 import { NoteItem, BlockItem as BlockItemType, CanvasElement } from '../../types/note';
 import { BlockEditor } from '../editor/BlockEditor';
 import { InfiniteCanvas } from '../canvas/InfiniteCanvas';
+import { NoteGraphConnector } from '../graph/NoteGraphConnector';
 
 interface OneNoteWorkspaceProps {
   notebook: Notebook;
@@ -126,6 +127,7 @@ export const OneNoteWorkspace: React.FC<OneNoteWorkspaceProps> = ({
 
   // Expansive Full-Width Notebook Canvas mode (OneNote boundless typing space)
   const [isWideCanvas, setIsWideCanvas] = useState<boolean>(true);
+  const [showNoteGraph, setShowNoteGraph] = useState(false);
 
   // Get pages belonging to active chapter
   const chapterPages = useMemo(() => {
@@ -489,6 +491,15 @@ export const OneNoteWorkspace: React.FC<OneNoteWorkspaceProps> = ({
 
         {/* Right: Canvas Width, Paper Rulings & Page Tint */}
         <div className="flex items-center gap-2">
+          {activeNote && (
+            <button
+              onClick={() => setShowNoteGraph(true)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 hover:bg-purple-200 transition touch-manipulation"
+              title="Connect Notes / Chapters in Graph"
+            >
+              <span>🔗 Graph ({activeNote.connectedNoteIds?.length || 0})</span>
+            </button>
+          )}
           {/* Canvas Width: Full Width (Expansive OneNote) vs Centered (Standard) */}
           <button
             onClick={() => setIsWideCanvas(!isWideCanvas)}
@@ -743,6 +754,51 @@ export const OneNoteWorkspace: React.FC<OneNoteWorkspaceProps> = ({
           )}
         </div>
       </div>
+
+      {showNoteGraph && activeNote && (
+        <NoteGraphConnector
+          isModal
+          activeNote={activeNote}
+          allNotes={notes}
+          onConnect={(srcId, tgtId) => {
+            const src = notes.find((n) => n.id === srcId);
+            const tgt = notes.find((n) => n.id === tgtId);
+            if (src) {
+              onUpdateNote({
+                ...src,
+                connectedNoteIds: Array.from(new Set([...(src.connectedNoteIds || []), tgtId])),
+              });
+            }
+            if (tgt) {
+              onUpdateNote({
+                ...tgt,
+                connectedNoteIds: Array.from(new Set([...(tgt.connectedNoteIds || []), srcId])),
+              });
+            }
+          }}
+          onDisconnect={(srcId, tgtId) => {
+            const src = notes.find((n) => n.id === srcId);
+            const tgt = notes.find((n) => n.id === tgtId);
+            if (src) {
+              onUpdateNote({
+                ...src,
+                connectedNoteIds: (src.connectedNoteIds || []).filter((id) => id !== tgtId),
+              });
+            }
+            if (tgt) {
+              onUpdateNote({
+                ...tgt,
+                connectedNoteIds: (tgt.connectedNoteIds || []).filter((id) => id !== srcId),
+              });
+            }
+          }}
+          onOpenNote={(id) => {
+            onSelectNote(id);
+            setShowNoteGraph(false);
+          }}
+          onClose={() => setShowNoteGraph(false)}
+        />
+      )}
     </div>
   );
 };

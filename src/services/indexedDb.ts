@@ -4,6 +4,15 @@ import { HabitItem, TaskItem, JournalBook, ParaItem, CrmContact } from '../types
 const DB_NAME = 'omninotes_db';
 const DB_VERSION = 2;
 
+export type ClearableStoreName =
+  | 'notes'
+  | 'folders'
+  | 'habits'
+  | 'tasks'
+  | 'journals'
+  | 'para'
+  | 'crm';
+
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -383,6 +392,17 @@ export const dbService = {
       const req = store.delete(id);
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
+    });
+  },
+
+  async clearStore(storeName: ClearableStoreName): Promise<void> {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(storeName, 'readwrite');
+      const store = transaction.objectStore(storeName);
+      store.clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
     });
   }
 };

@@ -32,7 +32,7 @@ import { InfiniteCanvas } from './components/canvas/InfiniteCanvas';
 import { TimelineView } from './components/timeline/TimelineView';
 import { OneNoteWorkspace } from './components/onenote/OneNoteWorkspace';
 import { HabitTrackerView } from './components/habits/HabitTrackerView';
-import { JournalView } from './components/journal/JournalView';
+import { JournalView, clearJournalUndoRedoCache } from './components/journal/JournalView';
 import { TodoHubView } from './components/todo/TodoHubView';
 import { ParaVaultView } from './components/para/ParaVaultView';
 import { PersonalCRMView } from './components/crm/PersonalCRMView';
@@ -40,7 +40,212 @@ import { SettingsModal } from './components/layout/SettingsModal';
 import { ReminderModal } from './components/common/ReminderModal';
 import { MCPModal } from './components/mcp/MCPModal';
 import { APIExplorerModal } from './components/api/APIExplorerModal';
-import { Menu, Sparkles } from 'lucide-react';
+import { Menu, Sparkles, Search as SearchIcon, Share2 } from 'lucide-react';
+import { OnboardingFlow } from './components/onboarding/OnboardingFlow';
+import { GlobalSearch } from './components/search/GlobalSearch';
+import { GraphView } from './components/graph/GraphView';
+import { NoteGraphConnector } from './components/graph/NoteGraphConnector';
+import { FeaturePicker } from './components/common/FeaturePicker';
+import {
+  UserPreferences,
+  loadPreferences,
+  savePreferences,
+  DEFAULT_PREFERENCES,
+  PARA_SUBMODULES,
+  CRM_SUBMODULES,
+  TODO_SUBMODULES,
+} from './types/preferences';
+
+export function cloneSampleData<T>(data: T): T {
+  return JSON.parse(JSON.stringify(data));
+}
+
+export function createJournalBook(
+  title: string,
+  coverColor: string,
+  now = Date.now()
+): JournalBook {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const journalId = `journal-${now}-${suffix}`;
+  const pageId = `page-${now}-${suffix}-1`;
+  const today = new Date(now).toISOString().split('T')[0];
+
+  return {
+    id: journalId,
+    title,
+    coverColor,
+    defaultRuling: 'ruled',
+    category: 'Personal',
+    activePageNumber: 1,
+    viewMode: 'book',
+    createdAt: now,
+    updatedAt: now,
+    pages: [
+      {
+        id: pageId,
+        journalId,
+        pageNumber: 1,
+        title: 'Table of Contents',
+        date: today,
+        paperRuling: 'ruled',
+        blocks: [
+          { id: `b-${now}-${suffix}-1`, type: 'h1', content: `${title} — Table of Contents` },
+          { id: `b-${now}-${suffix}-2`, type: 'paragraph', content: 'Index of all entries in this journal.' }
+        ],
+        createdAt: now,
+        updatedAt: now
+      }
+    ]
+  };
+}
+
+export function createNotebookEntity(
+  name: string,
+  color: string,
+  now = Date.now()
+): Notebook {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const nbId = `nb-${now}-${suffix}`;
+  const unitId = `unit-${now}-${suffix}-1`;
+  const chapId = `chap-${now}-${suffix}-1`;
+
+  return {
+    id: nbId,
+    name,
+    color,
+    icon: '📓',
+    units: [
+      {
+        id: unitId,
+        notebookId: nbId,
+        name: 'Unit 1: Section Group',
+        chapters: [
+          {
+            id: chapId,
+            notebookId: nbId,
+            unitId,
+            name: 'Section 1',
+            color: '#873999',
+            pageIds: [],
+            createdAt: now,
+            updatedAt: now
+          }
+        ],
+        createdAt: now,
+        updatedAt: now
+      }
+    ],
+    createdAt: now,
+    updatedAt: now
+  };
+}
+
+export function createNotebookUnitEntity(
+  notebookId: string,
+  name: string,
+  now = Date.now()
+): NotebookUnit {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const unitId = `unit-${now}-${suffix}`;
+  const chapId = `chap-${now}-${suffix}-1`;
+
+  return {
+    id: unitId,
+    notebookId,
+    name,
+    chapters: [
+      {
+        id: chapId,
+        notebookId,
+        unitId,
+        name: 'General',
+        color: '#873999',
+        pageIds: [],
+        createdAt: now,
+        updatedAt: now
+      }
+    ],
+    createdAt: now,
+    updatedAt: now
+  };
+}
+
+export function removeNoteIdsFromNotebooksList(
+  notebooks: Notebook[],
+  noteIdsToRemove: string[],
+  now = Date.now()
+): { notebooks: Notebook[]; changed: boolean } {
+  if (noteIdsToRemove.length === 0) {
+    return { notebooks, changed: false };
+  }
+  const removeSet = new Set(noteIdsToRemove);
+  let changed = false;
+
+  const updated = notebooks.map((nb) => {
+    let nbChanged = false;
+    const nextUnits = nb.units.map((unit) => {
+      let unitChanged = false;
+      const nextChapters = unit.chapters.map((chapter) => {
+        const filteredPageIds = chapter.pageIds.filter((pid) => !removeSet.has(pid));
+        if (filteredPageIds.length !== chapter.pageIds.length) {
+          unitChanged = true;
+          nbChanged = true;
+          changed = true;
+          return { ...chapter, pageIds: filteredPageIds, updatedAt: now };
+        }
+        return chapter;
+      });
+      return unitChanged ? { ...unit, chapters: nextChapters, updatedAt: now } : unit;
+    });
+    return nbChanged ? { ...nb, units: nextUnits, updatedAt: now } : nb;
+  });
+
+  return { notebooks: changed ? updated : notebooks, changed };
+}
+
+export function resolveStartupNoteState(
+  resolvedNotes: NoteItem[],
+  savedActiveNoteId: string | null | undefined,
+  savedOpenTabs: string[] | null | undefined
+): { activeNoteId: string | null; openTabs: string[] } {
+  const validNoteIds = new Set(resolvedNotes.filter((n) => !n.isDeleted).map((n) => n.id));
+  const validTabs: string[] = [];
+  const seenTabs = new Set<string>();
+
+  if (Array.isArray(savedOpenTabs)) {
+    for (const id of savedOpenTabs) {
+      if (validNoteIds.has(id) && !seenTabs.has(id)) {
+        seenTabs.add(id);
+        validTabs.push(id);
+      }
+    }
+  }
+
+  if (savedActiveNoteId && validNoteIds.has(savedActiveNoteId)) {
+    const openTabs = validTabs.includes(savedActiveNoteId)
+      ? validTabs
+      : [...validTabs, savedActiveNoteId];
+    return { activeNoteId: savedActiveNoteId, openTabs };
+  }
+
+  if (validTabs.length > 0) {
+    return {
+      activeNoteId: validTabs[validTabs.length - 1],
+      openTabs: validTabs
+    };
+  }
+
+  const fallback =
+    resolvedNotes.find((n) => n.id === 'note-master-guide' && !n.isDeleted) ||
+    resolvedNotes.find((n) => !n.isDeleted) ||
+    resolvedNotes[0] ||
+    null;
+
+  return {
+    activeNoteId: fallback ? fallback.id : null,
+    openTabs: fallback ? [fallback.id] : []
+  };
+}
 
 export function App() {
   const [notes, setNotes] = useState<NoteItem[]>([]);
@@ -49,11 +254,11 @@ export function App() {
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [appView, setAppView] = useState<AppViewMode>('notes');
-  const [habits, setHabits] = useState<HabitItem[]>(INITIAL_HABITS);
-  const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
-  const [journals, setJournals] = useState<JournalBook[]>(INITIAL_JOURNALS);
-  const [paraItems, setParaItems] = useState<ParaItem[]>(INITIAL_PARA_ITEMS);
-  const [crmContacts, setCrmContacts] = useState<CrmContact[]>(INITIAL_CRM_CONTACTS);
+  const [habits, setHabits] = useState<HabitItem[]>(() => cloneSampleData(INITIAL_HABITS));
+  const [tasks, setTasks] = useState<TaskItem[]>(() => cloneSampleData(INITIAL_TASKS));
+  const [journals, setJournals] = useState<JournalBook[]>(() => cloneSampleData(INITIAL_JOURNALS));
+  const [paraItems, setParaItems] = useState<ParaItem[]>(() => cloneSampleData(INITIAL_PARA_ITEMS));
+  const [crmContacts, setCrmContacts] = useState<CrmContact[]>(() => cloneSampleData(INITIAL_CRM_CONTACTS));
   const [activeJournalId, setActiveJournalId] = useState<string | null>('journal-personal');
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState(false);
@@ -63,7 +268,7 @@ export function App() {
   const [isReminderOpen, setIsReminderOpen] = useState(false);
   const [isAPIExplorerOpen, setIsAPIExplorerOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<'notes' | 'notebooks'>('notes');
-  const [notebooks, setNotebooks] = useState<Notebook[]>(INITIAL_NOTEBOOKS);
+  const [notebooks, setNotebooks] = useState<Notebook[]>(() => cloneSampleData(INITIAL_NOTEBOOKS));
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>('nb-cs');
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [gdriveConfig, setGdriveConfig] = useState<GDriveConfig>({
@@ -72,19 +277,75 @@ export function App() {
     isAuthorized: false
   });
 
+  // ── User Preferences (Onboarding, Features, Clusters, Search) ──────────────
+  const [userPrefs, setUserPrefs] = useState<UserPreferences>(() => loadPreferences());
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isGraphOpen, setIsGraphOpen] = useState(false);
+  const [isNoteGraphModalOpen, setIsNoteGraphModalOpen] = useState(false);
+  const [showInlineNoteGraph, setShowInlineNoteGraph] = useState(false);
+  const [isSidebarCollapsedDesktop, setIsSidebarCollapsedDesktop] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(256);
+
+  const handleConnectNotes = (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    setNotes((prev) =>
+      prev.map((n) => {
+        if (n.id === sourceId) {
+          const next = Array.from(new Set([...(n.connectedNoteIds || []), targetId]));
+          const updated = { ...n, connectedNoteIds: next, updatedAt: Date.now() };
+          dbService.saveNote(updated);
+          return updated;
+        }
+        if (n.id === targetId) {
+          const next = Array.from(new Set([...(n.connectedNoteIds || []), sourceId]));
+          const updated = { ...n, connectedNoteIds: next, updatedAt: Date.now() };
+          dbService.saveNote(updated);
+          return updated;
+        }
+        return n;
+      })
+    );
+  };
+
+  const handleDisconnectNotes = (sourceId: string, targetId: string) => {
+    setNotes((prev) =>
+      prev.map((n) => {
+        if (n.id === sourceId || n.id === targetId) {
+          const otherId = n.id === sourceId ? targetId : sourceId;
+          const next = (n.connectedNoteIds || []).filter((id) => id !== otherId);
+          const updated = { ...n, connectedNoteIds: next, updatedAt: Date.now() };
+          dbService.saveNote(updated);
+          return updated;
+        }
+        return n;
+      })
+    );
+  };
+
+  const updatePrefs = (patch: Partial<UserPreferences>) => {
+    setUserPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePreferences(next);
+      return next;
+    });
+  };
+
   // Undo / Redo History Stacks
   const [undoStack, setUndoStack] = useState<NoteItem[]>([]);
   const [redoStack, setRedoStack] = useState<NoteItem[]>([]);
 
+  const isDbInitializedRef = useRef(false);
   const notesRef = useRef<NoteItem[]>([]);
   notesRef.current = notes;
   const foldersRef = useRef<Folder[]>([]);
   foldersRef.current = folders;
-  const notebooksRef = useRef<Notebook[]>([]);
+  const notebooksRef = useRef<Notebook[]>(notebooks);
   notebooksRef.current = notebooks;
 
   // Initialize DB and Seed Data
   useEffect(() => {
+    let isCancelled = false;
+
     async function init() {
       try {
         const storedNotes = await dbService.getAllNotes();
@@ -95,13 +356,17 @@ export function App() {
           apiKey: '',
           isAuthorized: false
         });
+        if (isCancelled) return;
 
         setIsDarkMode(storedDark);
         if (storedDark) document.documentElement.classList.add('dark');
 
         setGdriveConfig(storedGDrive);
 
-        const storedNotebooks = await dbService.getSetting<Notebook[]>('notebooks', INITIAL_NOTEBOOKS);
+        const defaultNotebooks = cloneSampleData(INITIAL_NOTEBOOKS);
+        const storedNotebooks = await dbService.getSetting<Notebook[]>('notebooks', defaultNotebooks);
+        if (isCancelled) return;
+        notebooksRef.current = storedNotebooks;
         setNotebooks(storedNotebooks);
         if (storedNotebooks.length > 0) {
           setActiveNotebookId(storedNotebooks[0].id);
@@ -109,77 +374,125 @@ export function App() {
 
         // Initialize Life OS Stores
         const storedHabits = await dbService.getAllHabits();
+        if (isCancelled) return;
         if (storedHabits.length === 0) {
-          await dbService.saveHabits(INITIAL_HABITS);
-          setHabits(INITIAL_HABITS);
+          const freshHabits = cloneSampleData(INITIAL_HABITS);
+          await dbService.saveHabits(freshHabits);
+          if (isCancelled) return;
+          setHabits(freshHabits);
         } else {
           setHabits(storedHabits);
         }
 
         const storedTasks = await dbService.getAllTasks();
+        if (isCancelled) return;
         if (storedTasks.length === 0) {
-          await dbService.saveTasks(INITIAL_TASKS);
-          setTasks(INITIAL_TASKS);
+          const freshTasks = cloneSampleData(INITIAL_TASKS);
+          await dbService.saveTasks(freshTasks);
+          if (isCancelled) return;
+          setTasks(freshTasks);
         } else {
           setTasks(storedTasks);
         }
 
         const storedJournals = await dbService.getAllJournals();
+        if (isCancelled) return;
         if (storedJournals.length === 0) {
-          await dbService.saveJournals(INITIAL_JOURNALS);
-          setJournals(INITIAL_JOURNALS);
-          setActiveJournalId(INITIAL_JOURNALS[0]?.id || null);
+          const freshJournals = cloneSampleData(INITIAL_JOURNALS);
+          await dbService.saveJournals(freshJournals);
+          if (isCancelled) return;
+          setJournals(freshJournals);
+          setActiveJournalId(freshJournals[0]?.id || null);
         } else {
           setJournals(storedJournals);
           setActiveJournalId(storedJournals[0]?.id || null);
         }
 
         const storedPara = await dbService.getAllParaItems();
+        if (isCancelled) return;
         if (storedPara.length === 0) {
-          await dbService.saveParaItems(INITIAL_PARA_ITEMS);
-          setParaItems(INITIAL_PARA_ITEMS);
+          const freshPara = cloneSampleData(INITIAL_PARA_ITEMS);
+          await dbService.saveParaItems(freshPara);
+          if (isCancelled) return;
+          setParaItems(freshPara);
         } else {
           setParaItems(storedPara);
         }
 
         const storedCrm = await dbService.getAllCrmContacts();
+        if (isCancelled) return;
         if (storedCrm.length === 0) {
-          await dbService.saveCrmContacts(INITIAL_CRM_CONTACTS);
-          setCrmContacts(INITIAL_CRM_CONTACTS);
+          const freshCrm = cloneSampleData(INITIAL_CRM_CONTACTS);
+          await dbService.saveCrmContacts(freshCrm);
+          if (isCancelled) return;
+          setCrmContacts(freshCrm);
         } else {
           setCrmContacts(storedCrm);
         }
 
         if (storedNotes.length === 0 && storedFolders.length === 0) {
           // First time user: seed showcase data
-          await dbService.saveNotes(INITIAL_NOTES);
-          await dbService.saveFolders(INITIAL_FOLDERS);
-          await dbService.saveSetting('notebooks', INITIAL_NOTEBOOKS);
-          setNotes(INITIAL_NOTES);
-          setFolders(INITIAL_FOLDERS);
-          setNotebooks(INITIAL_NOTEBOOKS);
-          setActiveNoteId(INITIAL_NOTES[0].id);
-          setOpenTabs([INITIAL_NOTES[0].id, INITIAL_NOTES[1].id]);
+          const freshNotes = cloneSampleData(INITIAL_NOTES);
+          const freshFolders = cloneSampleData(INITIAL_FOLDERS);
+          const freshNotebooks = cloneSampleData(INITIAL_NOTEBOOKS);
+          const defaultActiveNoteId = freshNotes[0]?.id || null;
+          const defaultTabs = freshNotes.slice(0, 2).map((n) => n.id);
+
+          await dbService.saveNotes(freshNotes);
+          await dbService.saveFolders(freshFolders);
+          await dbService.saveSetting('notebooks', freshNotebooks);
+          await dbService.saveSetting('activeNoteId', defaultActiveNoteId);
+          await dbService.saveSetting('openTabs', defaultTabs);
+          if (isCancelled) return;
+
+          setNotes(freshNotes);
+          setFolders(freshFolders);
+          notebooksRef.current = freshNotebooks;
+          setNotebooks(freshNotebooks);
+          setActiveNoteId(defaultActiveNoteId);
+          setOpenTabs(defaultTabs);
         } else {
           let resolvedNotes = storedNotes;
           if (!resolvedNotes.some((n) => n.id === 'note-master-guide')) {
-            await dbService.saveNote(MASTER_GUIDE_NOTE);
-            resolvedNotes = [MASTER_GUIDE_NOTE, ...resolvedNotes];
+            const masterGuide = cloneSampleData(MASTER_GUIDE_NOTE);
+            await dbService.saveNote(masterGuide);
+            resolvedNotes = [masterGuide, ...resolvedNotes];
           }
+          const savedActiveNoteId = await dbService.getSetting<string | null>('activeNoteId', null);
+          const savedOpenTabs = await dbService.getSetting<string[]>('openTabs', []);
+          if (isCancelled) return;
+
+          const startupState = resolveStartupNoteState(resolvedNotes, savedActiveNoteId, savedOpenTabs);
           setNotes(resolvedNotes);
           setFolders(storedFolders);
-          const guideOrFirst = resolvedNotes.find((n) => n.id === 'note-master-guide') || resolvedNotes.find((n) => !n.isDeleted) || resolvedNotes[0];
-          if (guideOrFirst) {
-            setActiveNoteId(guideOrFirst.id);
-            setOpenTabs([guideOrFirst.id]);
-          }
+          setActiveNoteId(startupState.activeNoteId);
+          setOpenTabs(startupState.openTabs);
+        }
+
+        if (!isCancelled) {
+          isDbInitializedRef.current = true;
         }
       } catch (err) {
         console.error('Database initialization error:', err);
       }
     }
     init();
+
+    return () => {
+      isCancelled = true;
+    };
   }, []);
+
+  // Persist activeNoteId and openTabs after DB initialization
+  useEffect(() => {
+    if (!isDbInitializedRef.current) return;
+    dbService.saveSetting('activeNoteId', activeNoteId).catch(() => {});
+  }, [activeNoteId]);
+
+  useEffect(() => {
+    if (!isDbInitializedRef.current) return;
+    dbService.saveSetting('openTabs', openTabs).catch(() => {});
+  }, [openTabs]);
 
   // Notifications Reminder Polling
   useEffect(() => {
@@ -209,6 +522,18 @@ export function App() {
     });
   }, []);
 
+  const removeNoteIdsFromNotebooks = useCallback((noteIdsToRemove: string[]) => {
+    const { notebooks: updated, changed } = removeNoteIdsFromNotebooksList(
+      notebooksRef.current,
+      noteIdsToRemove
+    );
+    if (changed) {
+      notebooksRef.current = updated;
+      setNotebooks(updated);
+      dbService.saveSetting('notebooks', updated);
+    }
+  }, []);
+
   // REST API Server Instance for AI Agents & Custom Actions
   const apiServer = useMemo(() => {
     return new ApiServer({
@@ -229,6 +554,12 @@ export function App() {
         if (permanent) {
           setNotes((prev) => prev.filter((n) => n.id !== id));
           dbService.deleteNotePermanently(id);
+          removeNoteIdsFromNotebooks([id]);
+          setOpenTabs((prev) => {
+            const remaining = prev.filter((tabId) => tabId !== id);
+            setActiveNoteId((curr) => (curr === id ? remaining[remaining.length - 1] || null : curr));
+            return remaining;
+          });
         } else {
           setNotes((prev) =>
             prev.map((n) => (n.id === id ? { ...n, isDeleted: true, deletedAt: Date.now() } : n))
@@ -236,16 +567,22 @@ export function App() {
         }
       },
       onNotebooksChange: (updatedNotebooks: Notebook[]) => {
+        notebooksRef.current = updatedNotebooks;
         setNotebooks(updatedNotebooks);
         dbService.saveSetting('notebooks', updatedNotebooks);
       }
     });
-  }, []);
+  }, [removeNoteIdsFromNotebooks]);
 
   // Active Notebook Lookup
   const activeNotebook = useMemo(() => {
     return notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0] || null;
   }, [notebooks, activeNotebookId]);
+
+  // Active Journal Lookup
+  const activeJournal = useMemo(() => {
+    return journals.find((j) => j.id === activeJournalId) || journals[0] || null;
+  }, [journals, activeJournalId]);
 
   // Active Note Lookup
   const activeNote = useMemo(() => {
@@ -339,29 +676,42 @@ export function App() {
     handleUpdateNote(nextState, true);
   }, [redoStack, activeNote, handleUpdateNote]);
 
-  // Global Undo / Redo Keyboard Shortcuts
+  // Global Undo / Redo Keyboard Shortcuts (scoped to Notes mode)
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
+      if (appView !== 'notes' || sidebarMode === 'notebooks') return;
+      const target = e.target as HTMLElement | null;
       const isInput =
-        (e.target as HTMLElement).tagName === 'TEXTAREA' ||
-        (e.target as HTMLElement).tagName === 'INPUT';
+        !target ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable;
 
-      if ((e.ctrlKey || e.metaKey) && !isInput) {
-        if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        // Cmd/Ctrl+K → Global Search
+        if (e.key.toLowerCase() === 'k') {
           e.preventDefault();
-          handleUndo();
-        } else if (
-          (e.key.toLowerCase() === 'z' && e.shiftKey) ||
-          e.key.toLowerCase() === 'y'
-        ) {
-          e.preventDefault();
-          handleRedo();
+          setIsSearchOpen(true);
+          return;
+        }
+        if (!isInput) {
+          if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+            e.preventDefault();
+            handleUndo();
+          } else if (
+            (e.key.toLowerCase() === 'z' && e.shiftKey) ||
+            (e.key.toLowerCase() === 'y' && !e.shiftKey)
+          ) {
+            e.preventDefault();
+            handleRedo();
+          }
         }
       }
     };
     window.addEventListener('keydown', handleGlobalKey);
     return () => window.removeEventListener('keydown', handleGlobalKey);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, appView, sidebarMode]);
 
   // Inline Hashtags Detection Callback
   const handleInlineTagsFound = (tags: string[]) => {
@@ -384,21 +734,31 @@ export function App() {
     const isAlreadyInTrash = activeNote.isDeleted;
 
     if (isAlreadyInTrash) {
-      // Permanent delete
+      if (!confirm(`Permanently delete "${activeNote.title || 'Untitled Note'}"? This cannot be undone.`)) return;
       dbService.deleteNotePermanently(activeNote.id);
       setNotes((prev) => prev.filter((n) => n.id !== activeNote.id));
+      removeNoteIdsFromNotebooks([activeNote.id]);
       handleCloseTab(activeNote.id);
     } else {
-      // Move to Recently Deleted
+      if (!confirm(`Move "${activeNote.title || 'Untitled Note'}" to Recently Deleted?`)) return;
       const trashed = { ...activeNote, isDeleted: true, deletedAt: Date.now() };
       handleUpdateNote(trashed);
     }
   };
 
   const handleDeleteNoteById = (id: string) => {
-    dbService.deleteNotePermanently(id);
-    setNotes((prev) => prev.filter((n) => n.id !== id));
-    handleCloseTab(id);
+    const target = notes.find((n) => n.id === id);
+    if (!target) return;
+    if (target.isDeleted) {
+      if (!confirm(`Permanently delete "${target.title || 'Untitled'}"?`)) return;
+      dbService.deleteNotePermanently(id);
+      setNotes((prev) => prev.filter((n) => n.id !== id));
+      removeNoteIdsFromNotebooks([id]);
+      handleCloseTab(id);
+    } else {
+      if (!confirm(`Move "${target.title || 'Untitled'}" to Recently Deleted?`)) return;
+      handleUpdateNote({ ...target, isDeleted: true, deletedAt: Date.now() });
+    }
   };
 
   const handleRestoreNote = (idToRestore?: string) => {
@@ -434,19 +794,75 @@ export function App() {
 
   const handleEmptyTrash = async () => {
     const trashed = notes.filter((n) => n.isDeleted);
+    const trashedIds = trashed.map((t) => t.id);
+    const trashedSet = new Set(trashedIds);
     for (const t of trashed) {
       await dbService.deleteNotePermanently(t.id);
     }
     setNotes((prev) => prev.filter((n) => !n.isDeleted));
+    if (trashedIds.length > 0) {
+      removeNoteIdsFromNotebooks(trashedIds);
+      const remainingTabs = openTabs.filter((tabId) => !trashedSet.has(tabId));
+      setOpenTabs(remainingTabs);
+      if (activeNoteId && trashedSet.has(activeNoteId)) {
+        setActiveNoteId(remainingTabs[remainingTabs.length - 1] || null);
+      }
+    }
   };
 
   const handleResetSampleData = async () => {
-    await dbService.saveNotes(INITIAL_NOTES);
-    await dbService.saveFolders(INITIAL_FOLDERS);
-    setNotes(INITIAL_NOTES);
-    setFolders(INITIAL_FOLDERS);
-    setActiveNoteId(INITIAL_NOTES[0].id);
-    setOpenTabs([INITIAL_NOTES[0].id, INITIAL_NOTES[1].id]);
+    await Promise.all([
+      dbService.clearStore('notes'),
+      dbService.clearStore('folders'),
+      dbService.clearStore('habits'),
+      dbService.clearStore('tasks'),
+      dbService.clearStore('journals'),
+      dbService.clearStore('para'),
+      dbService.clearStore('crm')
+    ]);
+
+    const freshNotes = cloneSampleData(INITIAL_NOTES);
+    const freshFolders = cloneSampleData(INITIAL_FOLDERS);
+    const freshNotebooks = cloneSampleData(INITIAL_NOTEBOOKS);
+    const freshHabits = cloneSampleData(INITIAL_HABITS);
+    const freshTasks = cloneSampleData(INITIAL_TASKS);
+    const freshJournals = cloneSampleData(INITIAL_JOURNALS);
+    const freshPara = cloneSampleData(INITIAL_PARA_ITEMS);
+    const freshCrm = cloneSampleData(INITIAL_CRM_CONTACTS);
+
+    const defaultNoteId = freshNotes[0]?.id || null;
+    const defaultTabs = freshNotes.slice(0, 2).map((n) => n.id);
+
+    await Promise.all([
+      dbService.saveNotes(freshNotes),
+      dbService.saveFolders(freshFolders),
+      dbService.saveSetting('notebooks', freshNotebooks),
+      dbService.saveHabits(freshHabits),
+      dbService.saveTasks(freshTasks),
+      dbService.saveJournals(freshJournals),
+      dbService.saveParaItems(freshPara),
+      dbService.saveCrmContacts(freshCrm),
+      dbService.saveSetting('activeNoteId', defaultNoteId),
+      dbService.saveSetting('openTabs', defaultTabs)
+    ]);
+
+    clearJournalUndoRedoCache([...journals.map((j) => j.id), ...freshJournals.map((j) => j.id)]);
+    clearJournalUndoRedoCache();
+
+    notebooksRef.current = freshNotebooks;
+    setNotes(freshNotes);
+    setFolders(freshFolders);
+    setNotebooks(freshNotebooks);
+    setHabits(freshHabits);
+    setTasks(freshTasks);
+    setJournals(freshJournals);
+    setParaItems(freshPara);
+    setCrmContacts(freshCrm);
+    setActiveNoteId(defaultNoteId);
+    setOpenTabs(defaultTabs);
+    setActiveNotebookId(freshNotebooks[0]?.id || null);
+    setActiveChapterId(null);
+    setActiveJournalId(freshJournals[0]?.id || null);
     setUndoStack([]);
     setRedoStack([]);
   };
@@ -558,36 +974,12 @@ export function App() {
   };
 
   const handleCreateJournal = async (title: string, coverColor: string) => {
-    const newJournal: JournalBook = {
-      id: `journal-${Date.now()}`,
-      title,
-      coverColor,
-      defaultRuling: 'ruled',
-      category: 'Personal',
-      activePageNumber: 1,
-      viewMode: 'book',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      pages: [
-        {
-          id: `page-${Date.now()}-1`,
-          journalId: `journal-${Date.now()}`,
-          pageNumber: 1,
-          title: 'Table of Contents',
-          date: new Date().toISOString().split('T')[0],
-          paperRuling: 'ruled',
-          blocks: [
-            { id: `b-${Date.now()}-1`, type: 'h1', content: `${title} — Table of Contents` },
-            { id: `b-${Date.now()}-2`, type: 'paragraph', content: 'Index of all entries in this journal.' }
-          ],
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        }
-      ]
-    };
+    const newJournal = createJournalBook(title, coverColor);
     setJournals((prev) => [newJournal, ...prev]);
     setActiveJournalId(newJournal.id);
+    setSidebarMode('notes');
     setAppView('journal');
+    setIsSidebarOpenMobile(false);
     await dbService.saveJournal(newJournal);
   };
 
@@ -619,36 +1011,9 @@ export function App() {
 
   // Microsoft OneNote Notebooks Handlers
   const handleCreateNotebook = (name: string, color: string) => {
-    const newNb: Notebook = {
-      id: `nb-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      name,
-      color,
-      icon: '📓',
-      units: [
-        {
-          id: `unit-${Date.now()}-1`,
-          notebookId: `nb-${Date.now()}`,
-          name: 'Unit 1: Section Group',
-          chapters: [
-            {
-              id: `chap-${Date.now()}-1`,
-              notebookId: `nb-${Date.now()}`,
-              unitId: `unit-${Date.now()}-1`,
-              name: 'Section 1',
-              color: '#873999',
-              pageIds: [],
-              createdAt: Date.now(),
-              updatedAt: Date.now()
-            }
-          ],
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        }
-      ],
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
+    const newNb = createNotebookEntity(name, color);
     const updated = [newNb, ...notebooks];
+    notebooksRef.current = updated;
     setNotebooks(updated);
     setActiveNotebookId(newNb.id);
     setSidebarMode('notebooks');
@@ -657,6 +1022,7 @@ export function App() {
 
   const handleDeleteNotebook = (id: string) => {
     const updated = notebooks.filter((nb) => nb.id !== id);
+    notebooksRef.current = updated;
     setNotebooks(updated);
     if (activeNotebookId === id) {
       setActiveNotebookId(updated[0]?.id || null);
@@ -665,69 +1031,60 @@ export function App() {
   };
 
   const handleCreateUnit = (notebookId: string, name: string) => {
-    const newUnit: NotebookUnit = {
-      id: `unit-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      notebookId,
-      name,
-      chapters: [
-        {
-          id: `chap-${Date.now()}-1`,
-          notebookId,
-          unitId: `unit-${Date.now()}`,
-          name: 'General',
-          color: '#873999',
-          pageIds: [],
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        }
-      ],
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
+    const newUnit = createNotebookUnitEntity(notebookId, name);
     const updated = notebooks.map((nb) =>
       nb.id === notebookId ? { ...nb, units: [...nb.units, newUnit], updatedAt: Date.now() } : nb
     );
+    notebooksRef.current = updated;
     setNotebooks(updated);
     dbService.saveSetting('notebooks', updated);
   };
 
   const handleCreateChapter = (notebookId: string, unitId: string, name: string, color: string) => {
+    const now = Date.now();
+    const suffix = Math.random().toString(36).slice(2, 6);
     const newChapter: NotebookChapter = {
-      id: `chap-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      id: `chap-${now}-${suffix}`,
       notebookId,
       unitId,
       name,
       color,
       pageIds: [],
-      createdAt: Date.now(),
-      updatedAt: Date.now()
+      createdAt: now,
+      updatedAt: now
     };
     const updated = notebooks.map((nb) => {
       if (nb.id !== notebookId) return nb;
       return {
         ...nb,
         units: nb.units.map((u) =>
-          u.id === unitId ? { ...u, chapters: [...u.chapters, newChapter], updatedAt: Date.now() } : u
+          u.id === unitId ? { ...u, chapters: [...u.chapters, newChapter], updatedAt: now } : u
         ),
-        updatedAt: Date.now()
+        updatedAt: now
       };
     });
+    notebooksRef.current = updated;
     setNotebooks(updated);
     dbService.saveSetting('notebooks', updated);
   };
 
   const handleDeleteChapter = (notebookId: string, unitId: string, chapterId: string) => {
+    const now = Date.now();
     const updated = notebooks.map((nb) => {
       if (nb.id !== notebookId) return nb;
       return {
         ...nb,
         units: nb.units.map((u) =>
-          u.id === unitId ? { ...u, chapters: u.chapters.filter((c) => c.id !== chapterId), updatedAt: Date.now() } : u
+          u.id === unitId ? { ...u, chapters: u.chapters.filter((c) => c.id !== chapterId), updatedAt: now } : u
         ),
-        updatedAt: Date.now()
+        updatedAt: now
       };
     });
+    notebooksRef.current = updated;
     setNotebooks(updated);
+    if (activeChapterId === chapterId) {
+      setActiveChapterId(null);
+    }
     dbService.saveSetting('notebooks', updated);
   };
 
@@ -766,6 +1123,7 @@ export function App() {
         }))
       };
     });
+    notebooksRef.current = updated;
     setNotebooks(updated);
     dbService.saveSetting('notebooks', updated);
   };
@@ -787,6 +1145,101 @@ export function App() {
 
   return (
     <div className="flex h-[100dvh] w-screen overflow-hidden bg-[#FBFBFB] dark:bg-[#181818] text-slate-800 dark:text-slate-100">
+      {/* ── Onboarding Gate ─────────────────────────────────────────── */}
+      {!userPrefs.hasCompletedOnboarding && (
+        <OnboardingFlow
+          onComplete={(prefs) => {
+            updatePrefs(prefs);
+            // Ensure quick dump folder exists
+            const dumpFolder = folders.find((f) => f.id === 'folder-quick-dump');
+            if (!dumpFolder) {
+              handleCreateFolder('⚡ Brain Dump', '#F59E0B');
+            }
+          }}
+        />
+      )}
+
+      {/* ── Global Search ───────────────────────────────────────────── */}
+      <GlobalSearch
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        notes={notes}
+        folders={folders}
+        tasks={tasks}
+        contacts={crmContacts}
+        onOpenNote={(id) => {
+          const note = notes.find((n) => n.id === id);
+          if (note?.notebookId) {
+            setActiveNotebookId(note.notebookId);
+            setSidebarMode('notebooks');
+            setAppView('notebooks');
+          } else {
+            setAppView('notes');
+            setSidebarMode('notes');
+          }
+          setActiveNoteId(id);
+          setMobileView('note');
+        }}
+        onOpenFolder={(id) => {
+          setSelectedFilter(id);
+          setAppView('notes');
+          setSidebarMode('notes');
+          setMobileView('list');
+        }}
+        recentSearches={userPrefs.recentSearches}
+        onUpdateRecentSearches={(searches) => updatePrefs({ recentSearches: searches })}
+      />
+
+      {/* ── Graph View ──────────────────────────────────────────────── */}
+      <GraphView
+        isOpen={isGraphOpen}
+        onClose={() => setIsGraphOpen(false)}
+        notes={notes}
+        folders={folders}
+        onOpenNote={(id) => {
+          setActiveNoteId(id);
+          setAppView('notes');
+          setSidebarMode('notes');
+          setMobileView('note');
+          setIsGraphOpen(false);
+        }}
+      />
+
+      {/* ── First-Time Feature Pickers (PARA / CRM / Todo) ───────────── */}
+      {appView === 'para' && !userPrefs.paraPickerShown && (
+        <FeaturePicker
+          title="Customise your Second Brain"
+          description="Too many options? Pick only the sections you want to keep."
+          emoji="🗂️"
+          modules={PARA_SUBMODULES}
+          enabledModules={userPrefs.enabledParaModules}
+          onSave={(enabled) => updatePrefs({ enabledParaModules: enabled, paraPickerShown: true })}
+          onDismiss={() => updatePrefs({ paraPickerShown: true })}
+        />
+      )}
+      {appView === 'crm' && !userPrefs.crmPickerShown && (
+        <FeaturePicker
+          title="Customise People & Relationships"
+          description="Choose which relationship tools you want to see."
+          emoji="👥"
+          modules={CRM_SUBMODULES}
+          enabledModules={userPrefs.enabledCrmModules}
+          onSave={(enabled) => updatePrefs({ enabledCrmModules: enabled, crmPickerShown: true })}
+          onDismiss={() => updatePrefs({ crmPickerShown: true })}
+        />
+      )}
+      {appView === 'todo' && !userPrefs.todoPickerShown && (
+        <FeaturePicker
+          title="Customise your To-Do Hub"
+          description="Keep only the task views that work for you."
+          emoji="✅"
+          modules={TODO_SUBMODULES}
+          enabledModules={userPrefs.enabledTodoModules}
+          onSave={(enabled) => updatePrefs({ enabledTodoModules: enabled, todoPickerShown: true })}
+          onDismiss={() => updatePrefs({ todoPickerShown: true })}
+        />
+      )}
+
       {/* Mobile Sidebar Backdrop */}
       {isSidebarOpenMobile && (
         <div
@@ -795,13 +1248,23 @@ export function App() {
         />
       )}
 
-      {/* Pane 1: Apple Notes & OneNote Binder Sidebar */}
+      {/* Pane 1: Apple Notes & OneNote Binder Sidebar (Resizable & Collapsible on Desktop) */}
+      {isSidebarCollapsedDesktop && (
+        <button
+          onClick={() => setIsSidebarCollapsedDesktop(false)}
+          className="hidden md:flex fixed top-3 left-2 z-40 p-2 rounded-lg bg-white/90 dark:bg-neutral-800/90 border border-black/10 dark:border-white/10 shadow-md text-slate-600 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-neutral-700 transition"
+          title="Show Sidebar"
+        >
+          <Menu className="w-4 h-4" />
+        </button>
+      )}
       <div
-        className={`fixed md:relative z-50 md:z-0 h-full w-72 sm:w-80 md:w-64 shrink-0 transition-transform duration-200 ease-in-out ${
+        style={{ width: isSidebarCollapsedDesktop ? undefined : sidebarWidth }}
+        className={`fixed md:relative z-50 md:z-0 h-full w-72 sm:w-80 shrink-0 transition-all duration-200 ease-in-out ${
           isSidebarOpenMobile
             ? 'translate-x-0 shadow-2xl pointer-events-auto'
             : '-translate-x-full md:translate-x-0 pointer-events-none md:pointer-events-auto'
-        }`}
+        } ${isSidebarCollapsedDesktop ? 'md:hidden' : ''}`}
       >
         <Sidebar
           notes={notes}
@@ -832,7 +1295,9 @@ export function App() {
           activeJournalId={activeJournalId}
           onSelectJournal={(id) => {
             setActiveJournalId(id);
+            setSidebarMode('notes');
             setAppView('journal');
+            setIsSidebarOpenMobile(false);
           }}
           onCreateJournal={handleCreateJournal}
           paraCount={paraItems.length}
@@ -865,6 +1330,33 @@ export function App() {
           isDriveConnected={gdriveConfig.isAuthorized}
           onCloseMobile={() => setIsSidebarOpenMobile(false)}
           onSelectMasterGuide={handleSelectMasterGuide}
+          enabledFeatures={userPrefs.enabledFeatures}
+          onHideFeature={(feature) => {
+            if (feature === 'notes') return;
+            updatePrefs({ enabledFeatures: userPrefs.enabledFeatures.filter((f) => f !== feature) });
+            if (appView === feature) setAppView('notes');
+          }}
+          onCollapseDesktop={() => setIsSidebarCollapsedDesktop(true)}
+        />
+        {/* Desktop drag-resize handle */}
+        <div
+          onMouseDown={(e) => {
+            e.preventDefault();
+            const startX = e.clientX;
+            const startW = sidebarWidth;
+            const onMove = (ev: MouseEvent) => {
+              const next = Math.max(180, Math.min(420, startW + (ev.clientX - startX)));
+              setSidebarWidth(next);
+            };
+            const onUp = () => {
+              window.removeEventListener('mousemove', onMove);
+              window.removeEventListener('mouseup', onUp);
+            };
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+          }}
+          className="hidden md:block absolute top-0 right-0 w-1.5 h-full cursor-col-resize hover:bg-purple-400/50 transition"
+          title="Drag to resize sidebar"
         />
       </div>
 
@@ -934,14 +1426,56 @@ export function App() {
           onOpenSidebar={() => setIsSidebarOpenMobile(true)}
         />
       ) : appView === 'journal' ? (
-        <JournalView
-          journal={journals.find((j) => j.id === activeJournalId) || journals[0]}
-          allJournals={journals}
-          onSelectJournal={(id) => setActiveJournalId(id)}
-          onUpdateJournal={handleSaveJournal}
-          onBackToNotes={() => setAppView('notes')}
-          onOpenSidebar={() => setIsSidebarOpenMobile(true)}
-        />
+        activeJournal ? (
+          <JournalView
+            journal={activeJournal}
+            allJournals={journals}
+            onSelectJournal={(id) => setActiveJournalId(id)}
+            onUpdateJournal={handleSaveJournal}
+            onBackToNotes={() => setAppView('notes')}
+            onOpenSidebar={() => setIsSidebarOpenMobile(true)}
+          />
+        ) : (
+          <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#F4F4F6] dark:bg-[#121212] min-w-0">
+            <div className="min-h-14 py-2 sm:py-0 sm:h-14 px-3 sm:px-6 border-b border-black/10 dark:border-white/10 flex items-center justify-between gap-2 bg-white/80 dark:bg-neutral-900/80 backdrop-blur shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpenMobile(true)}
+                  className="md:hidden shrink-0 p-1.5 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-black/10 text-slate-700 dark:text-slate-200 transition touch-manipulation"
+                  title="Open Sidebar"
+                  aria-label="Open Sidebar"
+                >
+                  <Menu className="w-4 h-4" />
+                </button>
+                <span className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                  Journals
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAppView('notes')}
+                className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition"
+              >
+                Back to Notes
+              </button>
+            </div>
+            <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-8 text-center select-none">
+              <div className="text-4xl mb-3">📖</div>
+              <h2 className="text-lg font-bold text-slate-700 dark:text-slate-300">No Journals Yet</h2>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm">
+                Create your first journal to start writing daily logs, templates, and reflections.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleCreateJournal('My Journal', '#D97706')}
+                className="mt-4 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+              >
+                + Create Journal
+              </button>
+            </div>
+          </div>
+        )
       ) : appView === 'para' ? (
         <ParaVaultView
           items={paraItems}
@@ -971,8 +1505,26 @@ export function App() {
           <div
             className={`h-full ${
               mobileView === 'list' ? 'w-full flex' : 'hidden md:flex md:w-80 lg:w-96'
-            } shrink-0`}
+            } shrink-0 flex-col`}
           >
+            {/* Search + Graph toolbar */}
+            <div className="flex items-center gap-1.5 px-2 pt-2 pb-1 shrink-0">
+              <button
+                onClick={() => setIsSearchOpen(true)}
+                className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-xs text-slate-500 dark:text-slate-400 transition touch-manipulation"
+              >
+                <SearchIcon className="w-3.5 h-3.5" />
+                <span className="flex-1 text-left">Search everything…</span>
+                <kbd className="hidden sm:inline text-[9px] border border-black/10 dark:border-white/10 rounded px-1 py-0.5 font-mono">⌘K</kbd>
+              </button>
+              <button
+                onClick={() => setIsGraphOpen(true)}
+                title="Graph View"
+                className="p-1.5 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-purple-100 dark:hover:bg-purple-950/40 text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 transition touch-manipulation"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <NotesList
               notes={notes}
               folders={folders}
@@ -982,6 +1534,8 @@ export function App() {
               onRestoreNote={handleRestoreNote}
               selectedFilter={selectedFilter}
               onBackToFolders={() => setIsSidebarOpenMobile(true)}
+              clusters={userPrefs.clusters}
+              onUpdateClusters={(clusters) => updatePrefs({ clusters })}
             />
           </div>
 
@@ -1021,6 +1575,22 @@ export function App() {
 
             {/* Note Body: Notion Document Mode or OneNote Infinite Canvas Mode or Timeline or Split */}
             <div className="flex-1 overflow-y-auto relative scrollbar-thin">
+            {isNoteGraphModalOpen && (
+              <NoteGraphConnector
+                isModal
+                activeNote={activeNote}
+                allNotes={notes}
+                onConnect={handleConnectNotes}
+                onDisconnect={handleDisconnectNotes}
+                onOpenNote={(id) => {
+                  setActiveNoteId(id);
+                  setMobileView('note');
+                  setIsNoteGraphModalOpen(false);
+                }}
+                onClose={() => setIsNoteGraphModalOpen(false)}
+              />
+            )}
+
               {activeNote.viewMode === 'document' && (
                 <BlockEditor
                   note={activeNote}
@@ -1031,6 +1601,8 @@ export function App() {
                   onNavigateSubpage={handleSelectNote}
                   onCreateSubpage={handleCreateSubpage}
                   onInlineTagsFound={handleInlineTagsFound}
+                  onConnectNotes={handleConnectNotes}
+                  onDisconnectNotes={handleDisconnectNotes}
                 />
               )}
 
@@ -1098,7 +1670,7 @@ export function App() {
       )}
 
       {/* Floating Mobile Sidebar Trigger (shown only on list view when sidebar is closed) */}
-      {mobileView === 'list' && !isSidebarOpenMobile && sidebarMode === 'notes' && (
+      {mobileView === 'list' && !isSidebarOpenMobile && sidebarMode === 'notes' && appView === 'notes' && (
         <button
           onClick={() => setIsSidebarOpenMobile(true)}
           className="fixed bottom-5 left-5 z-40 md:hidden p-3.5 rounded-full bg-amber-500 text-white shadow-apple-floating hover:bg-amber-600 active:scale-95 transition"
@@ -1120,6 +1692,8 @@ export function App() {
         onRestoreVault={handleRestoreVault}
         onResetSampleData={handleResetSampleData}
         onEmptyTrash={handleEmptyTrash}
+        enabledFeatures={userPrefs.enabledFeatures}
+        onUpdateEnabledFeatures={(features) => updatePrefs({ enabledFeatures: features })}
       />
 
       <MCPModal

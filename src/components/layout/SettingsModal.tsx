@@ -14,6 +14,7 @@ import {
 import { NoteItem, Folder, GDriveConfig } from '../../types/note';
 import { exportService } from '../../services/exportService';
 import { notificationService } from '../../services/notificationService';
+import { ALL_FEATURES, FeatureKey } from '../../types/preferences';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -26,6 +27,8 @@ interface SettingsModalProps {
   onRestoreVault: (notes: NoteItem[], folders: Folder[]) => void;
   onResetSampleData: () => void;
   onEmptyTrash: () => void;
+  enabledFeatures?: FeatureKey[];
+  onUpdateEnabledFeatures?: (features: FeatureKey[]) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -38,7 +41,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSyncDrive,
   onRestoreVault,
   onResetSampleData,
-  onEmptyTrash
+  onEmptyTrash,
+  enabledFeatures,
+  onUpdateEnabledFeatures
 }) => {
   const [clientId, setClientId] = useState(gdriveConfig.clientId || '');
   const [notifGranted, setNotifGranted] = useState(
@@ -215,6 +220,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           )}
         </div>
+
+        {/* Section 3.5: Manage Features */}
+        {enabledFeatures && onUpdateEnabledFeatures && (
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-neutral-800/60 border border-black/5 dark:border-white/5 space-y-2.5">
+            <div className="font-semibold text-xs text-slate-800 dark:text-slate-100">
+              Manage Workspace Features
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Show or hide tools in your sidebar. Enable Finance &amp; Budgets here if you skipped it earlier.
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {ALL_FEATURES.map((f) => {
+                const isOn = enabledFeatures.includes(f.key);
+                const isLocked = f.key === 'notes';
+                return (
+                  <button
+                    key={f.key}
+                    disabled={isLocked}
+                    onClick={() => {
+                      const next = isOn
+                        ? enabledFeatures.filter((k) => k !== f.key)
+                        : [...enabledFeatures, f.key];
+                      onUpdateEnabledFeatures(next);
+                    }}
+                    className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-left text-xs transition touch-manipulation ${
+                      isOn
+                        ? 'border-purple-400 bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-100 font-semibold'
+                        : 'border-black/10 dark:border-white/10 text-slate-500 hover:bg-black/5 dark:hover:bg-white/5'
+                    } ${isLocked ? 'opacity-60 cursor-default' : ''}`}
+                  >
+                    <span>{f.emoji}</span>
+                    <span className="truncate flex-1">{f.label}</span>
+                    {isOn && <Check className="w-3 h-3 text-purple-600 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Section 4: Data Actions (Empty Trash & Reset Samples) */}
         <div className="pt-2 flex items-center justify-between text-xs border-t border-black/5 dark:border-white/5">

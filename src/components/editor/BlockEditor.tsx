@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import { BlockItem as BlockItemType, BlockType, NoteItem } from '../../types/note';
 import { BlockItem } from './BlockItem';
-import { SlashMenu } from './SlashMenu';
+import { SlashMenu, filterSlashCommands } from './SlashMenu';
 import { TableOfContents } from './TableOfContents';
 import { getDefaultInteractiveData } from '../slash-blocks/InteractiveFrameworkBlocks';
 
@@ -26,6 +26,10 @@ export function stripSlashToken(content: string, query: string): string {
   );
 }
 
+export function isSlashMenuVisible(isOpen: boolean, query: string): boolean {
+  return isOpen && filterSlashCommands(query).length > 0;
+}
+
 interface BlockEditorProps {
   note: NoteItem;
   allNotes?: NoteItem[];
@@ -34,6 +38,8 @@ interface BlockEditorProps {
   onCreateSubpage?: (title: string) => string;
   onInlineTagsFound?: (tags: string[]) => void;
   fullWidth?: boolean;
+  onConnectNotes?: (sourceId: string, targetId: string) => void;
+  onDisconnectNotes?: (sourceId: string, targetId: string) => void;
 }
 
 export const BlockEditor: React.FC<BlockEditorProps> = ({
@@ -43,7 +49,9 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
   onNavigateSubpage,
   onCreateSubpage,
   onInlineTagsFound,
-  fullWidth = false
+  fullWidth = false,
+  onConnectNotes,
+  onDisconnectNotes
 }) => {
   const [slashMenuState, setSlashMenuState] = useState<{
     isOpen: boolean;
@@ -70,6 +78,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
   }, [note.id]);
 
   const blocks = note.blocks.length > 0 ? note.blocks : [{ id: `b-${Date.now()}`, type: 'paragraph' as const, content: '' }];
+  const hasSlashMatches = isSlashMenuVisible(slashMenuState.isOpen, slashMenuState.query);
 
   const handleCloseSlash = () => {
     setSlashMenuState((prev) =>
@@ -350,6 +359,9 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           onClearFocusTarget={() => setFocusTarget(null)}
           allNotes={allNotes}
           allBlocks={blocks}
+          activeNote={note}
+          onConnectNotes={onConnectNotes}
+          onDisconnectNotes={onDisconnectNotes}
           onUpdate={(updated) => handleUpdateBlock(index, updated)}
           onDelete={() => handleDeleteBlock(index)}
           onInsertAfter={() => handleInsertAfter(index)}
@@ -358,7 +370,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           onNavigate={(dir) => handleNavigateBlock(index, dir)}
           onTriggerSlash={(pos, query) => handleTriggerSlash(index, pos, query)}
           onCloseSlash={handleCloseSlash}
-          isSlashMenuOpen={slashMenuState.isOpen && slashMenuState.blockIndex === index}
+          isSlashMenuOpen={hasSlashMatches && slashMenuState.blockIndex === index}
           onScrollToBlock={handleScrollToBlock}
           onNavigateSubpage={onNavigateSubpage}
           onInlineTagsFound={onInlineTagsFound}

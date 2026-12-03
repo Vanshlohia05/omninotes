@@ -4,6 +4,12 @@ import { MASTER_GUIDE_NOTE } from './masterGuideData';
 
 export const INITIAL_FOLDERS: Folder[] = [
   {
+    id: 'folder-quick-dump',
+    name: '⚡ Brain Dump',
+    color: '#F59E0B',
+    createdAt: Date.now() - 86400000 * 10
+  },
+  {
     id: 'folder-personal',
     name: 'Personal & Ideas',
     color: '#E5A93C', // Apple yellow/amber

@@ -24,15 +24,44 @@ import katex from 'katex';
 import { BlockItem as BlockItemType, NoteItem, TableData, TimelineEvent } from '../../types/note';
 import { TableBlock } from './TableBlock';
 import { TimelineBlock } from './TimelineBlock';
+import { TableOfContents } from './TableOfContents';
 import { HabitBlock } from '../slash-blocks/HabitBlock';
+import { NoteGraphConnector } from '../graph/NoteGraphConnector';
 import {
   KanbanBlock,
   GTDBlock,
   OKRBlock,
   BudgetBlock,
   MoodTrackerBlock,
-  SixHatsBlock
+  SixHatsBlock,
+  KakeiboBlock,
+  WeeklyReviewBlock,
+  CapsuleWardrobeBlock,
+  MediaTrackerBlock,
+  CalendarDateBlock
 } from '../slash-blocks/InteractiveFrameworkBlocks';
+
+export function parseSlashTrigger(val: string, cursorPos?: number): string | null {
+  const pos =
+    typeof cursorPos === 'number'
+      ? Math.max(0, Math.min(cursorPos, val.length))
+      : val.length;
+  const textBeforeCursor = val.slice(0, pos);
+
+  // Whole-block slash command (supports multi-word queries like '/weekly review')
+  if (
+    val.startsWith('/') &&
+    !val.includes('\n') &&
+    !val.startsWith('//') &&
+    !val.startsWith('/ ')
+  ) {
+    return textBeforeCursor.slice(1);
+  }
+
+  // Mid-line or multiline slash command after start-of-line or whitespace
+  const match = textBeforeCursor.match(/(?:^|\s)\/([^\s/]*)$/);
+  return match ? match[1] : null;
+}
 
 interface BlockItemProps {
   block: BlockItemType;
@@ -41,13 +70,20 @@ interface BlockItemProps {
   focusTarget?: { id: string; pos?: 'start' | 'end' | number } | null;
   onClearFocusTarget?: () => void;
   allNotes?: NoteItem[];
+  allBlocks?: BlockItemType[];
+  activeNote?: NoteItem;
+  onConnectNotes?: (sourceId: string, targetId: string) => void;
+  onDisconnectNotes?: (sourceId: string, targetId: string) => void;
   onUpdate: (updated: BlockItemType) => void;
   onDelete: () => void;
   onInsertAfter: () => void;
   onSplit?: (splitPos: number) => void;
   onMergeWithPrevious?: () => void;
   onNavigate?: (direction: 'up' | 'down') => void;
-  onTriggerSlash: (position: { top: number; left: number }) => void;
+  onTriggerSlash: (position: { top: number; left: number }, query?: string) => void;
+  onCloseSlash?: () => void;
+  isSlashMenuOpen?: boolean;
+  onScrollToBlock?: (blockId: string) => void;
   onNavigateSubpage?: (subpageId: string) => void;
   onInlineTagsFound?: (tags: string[]) => void;
 }
@@ -77,6 +113,10 @@ export const BlockItem: React.FC<BlockItemProps> = ({
   focusTarget,
   onClearFocusTarget,
   allNotes = [],
+  allBlocks = [],
+  activeNote,
+  onConnectNotes,
+  onDisconnectNotes,
   onUpdate,
   onDelete,
   onInsertAfter,
@@ -84,6 +124,9 @@ export const BlockItem: React.FC<BlockItemProps> = ({
   onMergeWithPrevious,
   onNavigate,
   onTriggerSlash,
+  onCloseSlash,
+  isSlashMenuOpen = false,
+  onScrollToBlock,
   onNavigateSubpage,
   onInlineTagsFound
 }) => {
@@ -134,6 +177,18 @@ export const BlockItem: React.FC<BlockItemProps> = ({
     const target = e.currentTarget;
     const { selectionStart, selectionEnd, value } = target;
 
+    if (isSlashMenuOpen) {
+      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseSlash?.();
+        return;
+      }
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       if (onSplit) {
@@ -166,9 +221,18 @@ export const BlockItem: React.FC<BlockItemProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
-    if (val === '/') {
-      const rect = e.target.getBoundingClientRect();
-      onTriggerSlash({ top: rect.bottom + 4, left: rect.left });
+    const isSlashEligibleBlock = !['code', 'equation', 'html'].includes(block.type);
+
+    if (isSlashEligibleBlock) {
+      const slashQuery = parseSlashTrigger(val, e.target.selectionStart ?? val.length);
+      if (slashQuery !== null) {
+        const rect = e.target.getBoundingClientRect();
+        onTriggerSlash({ top: rect.bottom + 4, left: rect.left }, slashQuery);
+      } else {
+        onCloseSlash?.();
+      }
+    } else if (isSlashMenuOpen) {
+      onCloseSlash?.();
     }
 
     // Detect inline hashtags: #tag-name
@@ -624,14 +688,43 @@ export const BlockItem: React.FC<BlockItemProps> = ({
           />
         )}
 
+        {/* Table of Contents Block */}
+        {block.type === 'toc' && (
+          <TableOfContents
+            blocks={allBlocks || [block]}
+            onScrollToBlock={
+              onScrollToBlock ||
+              ((id) => {
+                if (typeof document !== 'undefined') {
+                  document.getElementById(`block-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+              })
+            }
+          />
+        )}
+
         {/* Life OS Slash Blocks */}
         {block.type === 'habit' && <HabitBlock block={block} onUpdate={onUpdate} />}
         {block.type === 'kanban' && <KanbanBlock block={block} onUpdate={onUpdate} />}
         {block.type === 'gtd' && <GTDBlock block={block} onUpdate={onUpdate} />}
         {block.type === 'okr' && <OKRBlock block={block} onUpdate={onUpdate} />}
         {block.type === 'budget' && <BudgetBlock block={block} onUpdate={onUpdate} />}
+        {block.type === 'kakeibo' && <KakeiboBlock block={block} onUpdate={onUpdate} />}
         {block.type === 'mood-tracker' && <MoodTrackerBlock block={block} onUpdate={onUpdate} />}
         {block.type === 'six-hats' && <SixHatsBlock block={block} onUpdate={onUpdate} />}
+        {block.type === 'weekly-review' && <WeeklyReviewBlock block={block} onUpdate={onUpdate} />}
+        {block.type === 'capsule-wardrobe' && <CapsuleWardrobeBlock block={block} onUpdate={onUpdate} />}
+        {block.type === 'media-tracker' && <MediaTrackerBlock block={block} onUpdate={onUpdate} />}
+        {block.type === 'calendar' && <CalendarDateBlock block={block} onUpdate={onUpdate} />}
+        {block.type === 'note-graph' && activeNote && onConnectNotes && onDisconnectNotes && (
+          <NoteGraphConnector
+            activeNote={activeNote}
+            allNotes={allNotes}
+            onConnect={onConnectNotes}
+            onDisconnect={onDisconnectNotes}
+            onOpenNote={(id) => onNavigateSubpage?.(id)}
+          />
+        )}
 
         {/* Divider Block */}
         {block.type === 'divider' && (

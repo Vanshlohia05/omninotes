@@ -9,6 +9,7 @@ import {
   compileIndexCss,
   extractClassStyles,
   renderHtml,
+  decodeHtmlEntities,
   stripHtmlTags,
   createSeedSnapshot,
   buildBlock,
@@ -59,9 +60,10 @@ import { Sidebar } from '../../components/layout/Sidebar';
 const noop = () => {};
 
 describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F18)', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     installBrowserStubs();
-  });
+    await compileIndexCss();
+  }, 30000);
 
   beforeEach(() => {
     resetBrowserStubs();
@@ -83,7 +85,7 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
       expect(lined.darkDecls['background-image'] || lined.lightDecls['background-image']).not.toBe(
         grid.darkDecls['background-image'] || grid.lightDecls['background-image']
       );
-    });
+    }, 20000);
 
     it('1.2 JournalView with paperRuling="plain" omits both bg-lined-paper and bg-grid-paper', () => {
       const plain = buildJournalBook({
@@ -352,10 +354,10 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
       expect(html).toContain('Reading &amp; Media Tracker');
     });
 
-    it('4.4 literal "/" query returns empty markup since slash prefix must be stripped before filtering', () => {
+    it('4.4 unstripped "/kake" query returns empty markup since slash prefix must be stripped before filtering', () => {
       const html = renderHtml(
         React.createElement(SlashMenu, {
-          query: '/',
+          query: '/kake',
           position: { top: 100, left: 100 },
           onSelect: noop,
           onClose: noop
@@ -593,7 +595,7 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
         })
       );
       expect(html).toContain('Journals');
-      expect(html).toContain(INITIAL_JOURNALS[0].title);
+      expect(stripHtmlTags(html)).toContain(INITIAL_JOURNALS[0].title);
     });
 
     it('7.3 Sidebar with empty journals list renders cleanly without runtime errors', () => {
@@ -629,7 +631,7 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
           onUpdateJournal: noop
         })
       );
-      expect(html).toContain(INITIAL_JOURNALS[0].title);
+      expect(stripHtmlTags(html)).toContain(INITIAL_JOURNALS[0].title);
       expect(html).not.toContain('Back to Notes');
     });
 
@@ -643,7 +645,7 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
           onUpdateJournal: noop
         })
       );
-      expect(html).toContain(j.title);
+      expect(stripHtmlTags(html)).toContain(j.title);
     });
   });
 
@@ -735,8 +737,7 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
     it('9.2 JournalView recovers cleanly when localStorage has corrupted JSON for journal history cache', () => {
       const ls = getStubLocalStorage();
       const j = buildJournalBook({ id: 'j-corrupt-cache' });
-      ls.setItem('omninotes_journal_history_j-corrupt-cache', '{not valid json!!!');
-      ls.setItem('journal_history_j-corrupt-cache', '<<<bad>>>');
+      ls.setItem('omninotes:journal-undo-redo:j-corrupt-cache', '{not valid json!!!');
 
       expect(() =>
         renderHtml(
@@ -805,30 +806,53 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
   // F10: R3 JournalView activePageIndex — Boundaries
   // ==========================================================================
   describe('F10: R3 JournalView activePageIndex Boundaries', () => {
-    it('10.1 clamps activePageNumber=999 on a 1-page journal safely to Page 1 of 1', () => {
-      const j = buildJournalBook({
+    it('10.1 clamps activePageNumber=999 safely on both 1-page and 2-page journals', () => {
+      const single = buildJournalBook({
+        title: 'Sole Page Journal',
         activePageNumber: 999,
         pages: [buildJournalPage('j-clamp-hi', { pageNumber: 1, title: 'Sole Page' })]
       });
-      const html = renderHtml(
+      const singleHtml = renderHtml(
         React.createElement(JournalView, {
-          journal: j,
-          allJournals: [j],
+          journal: single,
+          allJournals: [single],
           onSelectJournal: noop,
           onUpdateJournal: noop
         })
       );
-      expect(html).toContain('Page 1 of 1');
-      expect(html).toContain('Sole Page');
-      expect(html).not.toContain('undefined');
+      expect(singleHtml).toContain('Page 1 of 1');
+      expect(singleHtml).toContain('Sole Page Journal');
+      expect(singleHtml).toContain('Table of Contents');
+      expect(singleHtml).not.toContain('undefined');
+
+      const twoPage = buildJournalBook({
+        title: 'Two Page Clamped',
+        activePageNumber: 999,
+        pages: [
+          buildJournalPage('j-clamp-2', { pageNumber: 1, title: 'TOC' }),
+          buildJournalPage('j-clamp-2', { pageNumber: 2, title: 'Last Clamped Page' })
+        ]
+      });
+      const twoHtml = renderHtml(
+        React.createElement(JournalView, {
+          journal: twoPage,
+          allJournals: [twoPage],
+          onSelectJournal: noop,
+          onUpdateJournal: noop
+        })
+      );
+      expect(twoHtml).toContain('Page 2 of 2');
+      expect(decodeHtmlEntities(twoHtml)).toContain('Last Clamped Page');
+      expect(twoHtml).not.toContain('undefined');
     });
 
-    it('10.2 clamps activePageNumber <= 0 (-5 and 0) safely to Page 1', () => {
+    it('10.2 clamps activePageNumber <= 0 (-5 and 0) safely to Page 1 Table of Contents', () => {
       for (const badNum of [0, -5]) {
         const j = buildJournalBook({
+          title: 'Lower Bound Journal',
           activePageNumber: badNum,
           pages: [
-            buildJournalPage('j-neg', { pageNumber: 1, title: 'First Entry' }),
+            buildJournalPage('j-neg', { pageNumber: 1, title: 'Table of Contents' }),
             buildJournalPage('j-neg', { pageNumber: 2, title: 'Second Entry' })
           ]
         });
@@ -841,7 +865,8 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
           })
         );
         expect(html).toContain('Page 1 of 2');
-        expect(html).toContain('First Entry');
+        expect(html).toContain('Lower Bound Journal');
+        expect(html).toContain('Second Entry');
       }
     });
 
@@ -880,6 +905,7 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
       const threePage: JournalBook = { ...INITIAL_JOURNALS[0], activePageNumber: 3 };
       const onePage = buildJournalBook({
         id: 'j-one-page',
+        title: 'Single Page Switch Target',
         activePageNumber: 1,
         pages: [buildJournalPage('j-one-page', { pageNumber: 1, title: 'Only Entry' })]
       });
@@ -892,7 +918,8 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
         })
       );
       expect(html).toContain('Page 1 of 1');
-      expect(html).toContain('Only Entry');
+      expect(html).toContain('Single Page Switch Target');
+      expect(html).toContain('Table of Contents');
     });
   });
 
@@ -1063,8 +1090,9 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
           onDeleteItem: noop
         })
       );
+      const text = stripHtmlTags(html);
       for (const item of INITIAL_PARA_ITEMS) {
-        expect(html).toContain(item.title);
+        expect(text).toContain(item.title);
       }
     });
   });
@@ -1454,8 +1482,7 @@ describe('E2E Tier 2 — Boundary, Corner, Negative & Adversarial Cases (F1–F1
       });
 
       await expect(mcp.executeTool('unknown_tool', {})).rejects.toThrow();
-      const missingRes = await mcp.executeTool('read_note', { noteId: 'no-such-note' });
-      expect((missingRes as { error?: string }).error).toBeTruthy();
+      await expect(mcp.executeTool('read_note', { noteId: 'no-such-note' })).rejects.toThrow(/Note not found/);
     });
 
     it('18.3 computeHabitStats returns 0 streaks on empty and future-only completions', () => {

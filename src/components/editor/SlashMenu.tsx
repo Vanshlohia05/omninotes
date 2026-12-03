@@ -6,6 +6,7 @@ import {
   Heading4,
   List,
   ListOrdered,
+  ListTree,
   CheckSquare,
   ChevronRight,
   Quote,
@@ -53,17 +54,31 @@ export const SLASH_COMMANDS: SlashMenuItem[] = [
   { type: 'code', title: 'Code Block', description: 'Syntax-highlighted code snippet', icon: <Code className="w-4 h-4 text-emerald-600" /> },
   { type: 'divider', title: 'Divider', description: 'Visually divide sections', icon: <Minus className="w-4 h-4 text-slate-400" /> },
   { type: 'subpage', title: 'Sub-page', description: 'Embed a child page inside this page', icon: <FileText className="w-4 h-4 text-indigo-500" /> },
+  { type: 'toc', title: 'Table of Contents', description: 'Auto-generated outline of page headings (H1-H4)', icon: <ListTree className="w-4 h-4 text-amber-600" /> },
   { type: 'habit', title: 'Habit Tracker', description: 'Daily habit goal with streak & 7-day completion dots', icon: <span className="text-sm">🧘</span> },
   { type: 'kanban', title: 'Kanban Board', description: 'Interactive visual workflow columns (To Do, Doing, Done)', icon: <span className="text-sm">📋</span> },
   { type: 'gtd', title: 'GTD Framework', description: 'Getting Things Done 5-step workflow container', icon: <span className="text-sm">⚡</span> },
   { type: 'okr', title: 'OKR Goal Tracker', description: 'Objective with trackable Key Results progress bars', icon: <span className="text-sm">🎯</span> },
-  { type: 'budget', title: 'Zero-Based Budget / Kakeibo', description: 'Mindful budgeting ledger (Needs, Wants, Savings)', icon: <span className="text-sm">💰</span> },
+  { type: 'budget', title: 'Zero-Based Budget', description: 'Mindful 50/30/20 budgeting ledger (Needs, Wants, Savings)', icon: <span className="text-sm">💰</span> },
+  { type: 'kakeibo', title: 'Kakeibo Money Journal', description: 'Japanese mindful spending, savings goal & reflection ledger', icon: <span className="text-sm">💴</span> },
   { type: 'mood-tracker', title: 'Mood & Readiness Log', description: 'Track daily energy, mood, sleep and focus state', icon: <span className="text-sm">🌱</span> },
   { type: 'six-hats', title: 'Six Thinking Hats', description: "Edward de Bono's parallel decision perspective model", icon: <span className="text-sm">🎩</span> },
   { type: 'weekly-review', title: 'Weekly Review', description: 'End-of-week retrospective, wins and upcoming priorities', icon: <span className="text-sm">🔄</span> },
+  { type: 'capsule-wardrobe', title: 'Capsule Wardrobe', description: 'Curated seasonal wardrobe inventory & outfit planner', icon: <span className="text-sm">🧥</span> },
   { type: 'media-tracker', title: 'Reading & Media Tracker', description: 'Books read, podcasts, ratings and key takeaways', icon: <span className="text-sm">📚</span> },
-  { type: 'calendar', title: 'Calendar Date Block', description: 'Date-stamped time-blocked note section', icon: <Calendar className="w-4 h-4 text-amber-600" /> }
+  { type: 'calendar', title: 'Calendar Date Block', description: 'Date-stamped time-blocked note section', icon: <Calendar className="w-4 h-4 text-amber-600" /> },
+  { type: 'note-graph', title: 'Note Graph (Connect Notes)', description: 'Connect notes & headings in a scrollable graph box', icon: <span className="text-sm">🔗</span> }
 ];
+
+export function filterSlashCommands(query: string): SlashMenuItem[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return SLASH_COMMANDS;
+  return SLASH_COMMANDS.filter((cmd) =>
+    cmd.title.toLowerCase().includes(normalizedQuery) ||
+    cmd.description.toLowerCase().includes(normalizedQuery) ||
+    cmd.type.toLowerCase().includes(normalizedQuery)
+  );
+}
 
 interface SlashMenuProps {
   query: string;
@@ -76,47 +91,80 @@ export const SlashMenu: React.FC<SlashMenuProps> = ({ query, onSelect, onClose, 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const filtered = SLASH_COMMANDS.filter((cmd) =>
-    cmd.title.toLowerCase().includes(query.toLowerCase()) ||
-    cmd.description.toLowerCase().includes(query.toLowerCase()) ||
-    cmd.type.toLowerCase().includes(query.toLowerCase())
-  );
+  const filtered = filterSlashCommands(query);
+  const safeIndex = selectedIndex < filtered.length ? selectedIndex : 0;
 
   useEffect(() => {
     setSelectedIndex(0);
   }, [query]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (filtered.length === 0) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+        return;
+      }
+
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev + 1) % (filtered.length || 1));
+        e.stopPropagation();
+        setSelectedIndex((prev) => (prev + 1) % filtered.length);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev - 1 + filtered.length) % (filtered.length || 1));
+        e.stopPropagation();
+        setSelectedIndex((prev) => (prev - 1 + filtered.length) % filtered.length);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        if (filtered[selectedIndex]) {
-          onSelect(filtered[selectedIndex].type);
+        e.stopPropagation();
+        const chosen = filtered[safeIndex] || filtered[0];
+        if (chosen) {
+          onSelect(chosen.type);
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [filtered, selectedIndex, onSelect, onClose]);
+    const handleMouseDownOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('mousedown', handleMouseDownOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('mousedown', handleMouseDownOutside);
+    };
+  }, [filtered, safeIndex, onSelect, onClose]);
+
+  useEffect(() => {
+    if (!menuRef.current || filtered.length === 0) return;
+    const buttons = menuRef.current.querySelectorAll('button');
+    const activeButton = buttons[safeIndex];
+    activeButton?.scrollIntoView?.({ block: 'nearest' });
+  }, [safeIndex, filtered.length]);
 
   if (filtered.length === 0) return null;
+
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1200;
 
   return (
     <div
       ref={menuRef}
       style={{
-        top: `${Math.max(16, Math.min(position.top, window.innerHeight - 340))}px`,
-        left: `${Math.max(12, Math.min(position.left, window.innerWidth - 300))}px`
+        top: `${Math.max(16, Math.min(position.top, viewportHeight - 340))}px`,
+        left: `${Math.max(12, Math.min(position.left, viewportWidth - 300))}px`
       }}
       className="fixed z-50 w-72 max-h-80 overflow-y-auto bg-white/95 dark:bg-[#252525]/95 backdrop-blur-md rounded-xl shadow-apple-floating border border-black/10 dark:border-white/10 p-1.5 scrollbar-thin animate-in fade-in zoom-in-95 duration-100"
     >
@@ -124,7 +172,7 @@ export const SlashMenu: React.FC<SlashMenuProps> = ({ query, onSelect, onClose, 
         Basic Blocks
       </div>
       {filtered.map((item, index) => {
-        const isSelected = index === selectedIndex;
+        const isSelected = index === safeIndex;
         return (
           <button
             key={item.type}

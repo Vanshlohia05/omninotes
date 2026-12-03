@@ -45,7 +45,8 @@ export type BlockType =
   | 'weekly-review'
   | 'capsule-wardrobe'
   | 'media-tracker'
-  | 'calendar';
+  | 'calendar'
+  | 'note-graph';
 
 export interface TableData {
   headers: string[];
@@ -166,6 +167,7 @@ export interface NoteItem {
   viewMode: 'document' | 'canvas' | 'timeline' | 'both';
   blocks: BlockItem[];
   canvasElements: CanvasElement[];
+  connectedNoteIds?: string[];
   reminder?: Reminder | null;
   createdAt: number;
   updatedAt: number;

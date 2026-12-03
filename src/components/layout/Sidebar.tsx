@@ -31,6 +31,7 @@ import {
 import { NoteItem, Folder } from '../../types/note';
 import { Notebook, ONENOTE_BINDER_COLORS, ONENOTE_TAB_COLORS } from '../../types/notebook';
 import { JournalBook } from '../../types/lifeos';
+import { FeatureKey } from '../../types/preferences';
 
 export type AppViewMode = 'notes' | 'notebooks' | 'todo' | 'habits' | 'journal' | 'para' | 'crm';
 
@@ -69,9 +70,40 @@ interface SidebarProps {
   isDriveConnected: boolean;
   onCloseMobile?: () => void;
   onSelectMasterGuide?: () => void;
+  enabledFeatures?: FeatureKey[];
+  onHideFeature?: (feature: FeatureKey) => void;
+  onCollapseDesktop?: () => void;
 }
 
 const FOLDER_COLORS = ['#E5A93C', '#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#EF4444', '#64748B'];
+
+export function computeSidebarNoteCounts(notes: NoteItem[]) {
+  const activeNotes = notes.filter((n) => !n.isDeleted);
+  const allNotesCount = activeNotes.filter((n) => !n.isArchived).length;
+  const pinnedCount = activeNotes.filter((n) => n.isPinned).length;
+  const checklistCount = activeNotes.filter((n) => n.blocks.some((b) => b.type === 'task')).length;
+  const reminderCount = activeNotes.filter((n) => n.reminder).length;
+  const archiveCount = activeNotes.filter((n) => n.isArchived).length;
+  const trashCount = notes.filter((n) => n.isDeleted).length;
+
+  const allTagsMap: { [tag: string]: number } = {};
+  for (const n of activeNotes) {
+    for (const t of n.tags) {
+      allTagsMap[t] = (allTagsMap[t] || 0) + 1;
+    }
+  }
+
+  return {
+    activeNotes,
+    allNotesCount,
+    pinnedCount,
+    checklistCount,
+    reminderCount,
+    archiveCount,
+    trashCount,
+    allTagsMap
+  };
+}
 
 export const Sidebar: React.FC<SidebarProps> = ({
   notes,
@@ -107,8 +139,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleDarkMode,
   isDriveConnected,
   onCloseMobile,
-  onSelectMasterGuide
+  onSelectMasterGuide,
+  enabledFeatures,
+  onHideFeature,
+  onCollapseDesktop
 }) => {
+  const hasFeature = (k: FeatureKey) => !enabledFeatures || enabledFeatures.includes(k);
+  const [isTagsExpanded, setIsTagsExpanded] = useState(false);
+  const [featureMenu, setFeatureMenu] = useState<{ x: number; y: number; feature: FeatureKey; label: string } | null>(null);
   const [isJournalsExpanded, setIsJournalsExpanded] = useState(true);
   const [isCreatingJournal, setIsCreatingJournal] = useState(false);
   const [newJournalTitle, setNewJournalTitle] = useState('');
@@ -142,20 +180,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   // Counts
-  const activeNotes = notes.filter((n) => !n.isDeleted);
-  const pinnedCount = activeNotes.filter((n) => n.isPinned).length;
-  const checklistCount = activeNotes.filter((n) => n.blocks.some((b) => b.type === 'task')).length;
-  const reminderCount = activeNotes.filter((n) => n.reminder).length;
-  const archiveCount = activeNotes.filter((n) => n.isArchived).length;
-  const trashCount = notes.filter((n) => n.isDeleted).length;
-
-  // Gather unique tags
-  const allTagsMap: { [tag: string]: number } = {};
-  for (const n of activeNotes) {
-    for (const t of n.tags) {
-      allTagsMap[t] = (allTagsMap[t] || 0) + 1;
-    }
-  }
+  const {
+    allNotesCount,
+    pinnedCount,
+    reminderCount,
+    archiveCount,
+    trashCount,
+    allTagsMap
+  } = computeSidebarNoteCounts(notes);
   const tagsList = Object.entries(allTagsMap);
 
   const handleCreateFolder = () => {
@@ -188,7 +220,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   return (
-    <div className="w-full md:w-64 h-full flex flex-col bg-[#F6F6F6] dark:bg-[#1E1E1E] border-r border-black/10 dark:border-white/10 select-none text-slate-700 dark:text-slate-200">
+    <div className="w-full h-full flex flex-col bg-[#F6F6F6] dark:bg-[#1E1E1E] border-r border-black/10 dark:border-white/10 select-none text-slate-700 dark:text-slate-200">
       {/* App Header */}
       <div className="p-3.5 flex items-center justify-between border-b border-black/5 dark:border-white/5 shrink-0">
         <div className="flex items-center gap-2">
@@ -209,6 +241,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-400" />}
           </button>
+          {onCollapseDesktop && (
+            <button
+              onClick={onCollapseDesktop}
+              className="hidden md:flex p-1.5 rounded-lg text-slate-500 hover:bg-black/5 dark:hover:bg-white/5 transition"
+              title="Hide Sidebar"
+            >
+              <ChevronRight className="w-4 h-4 rotate-180" />
+            </button>
+          )}
           {onCloseMobile && (
             <button
               onClick={onCloseMobile}
@@ -290,7 +331,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="text-amber-500">📁</span>
                   <span>All Notes</span>
                 </div>
-                <span className="text-[11px] text-slate-400 font-mono">{activeNotes.length}</span>
+                <span className="text-[11px] text-slate-400 font-mono">{allNotesCount}</span>
               </button>
 
               <button
@@ -313,10 +354,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
 
               {/* To-Do List Hub (Frameworks) */}
+              {hasFeature('todo') && (
               <button
                 onClick={() => {
                   onSelectView?.('todo');
                   onCloseMobile?.();
+                }}
+                onContextMenu={(e) => {
+                  if (!onHideFeature) return;
+                  e.preventDefault();
+                  setFeatureMenu({ x: e.clientX, y: e.clientY, feature: 'todo', label: 'To-Do Hub' });
                 }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition ${
                   currentView === 'todo'
@@ -332,12 +379,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {tasksCount}
                 </span>
               </button>
+              )}
 
               {/* Habit Tracker (directly below To-Do list as requested) */}
+              {hasFeature('habits') && (
               <button
                 onClick={() => {
                   onSelectView?.('habits');
                   onCloseMobile?.();
+                }}
+                onContextMenu={(e) => {
+                  if (!onHideFeature) return;
+                  e.preventDefault();
+                  setFeatureMenu({ x: e.clientX, y: e.clientY, feature: 'habits', label: 'Habit Tracker' });
                 }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition ${
                   currentView === 'habits'
@@ -353,6 +407,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {habitsCount}
                 </span>
               </button>
+              )}
 
               <button
                 onClick={() => {
@@ -509,11 +564,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {/* Second Brain (PARA Method) */}
+            {hasFeature('para') && (
             <div className="space-y-0.5">
               <button
                 onClick={() => {
                   onSelectView?.('para');
                   onCloseMobile?.();
+                }}
+                onContextMenu={(e) => {
+                  if (!onHideFeature) return;
+                  e.preventDefault();
+                  setFeatureMenu({ x: e.clientX, y: e.clientY, feature: 'para', label: 'PARA Vault' });
                 }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition ${
                   currentView === 'para'
@@ -530,13 +591,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               </button>
             </div>
+            )}
 
             {/* Personal CRM */}
+            {hasFeature('crm') && (
             <div className="space-y-0.5">
               <button
                 onClick={() => {
                   onSelectView?.('crm');
                   onCloseMobile?.();
+                }}
+                onContextMenu={(e) => {
+                  if (!onHideFeature) return;
+                  e.preventDefault();
+                  setFeatureMenu({ x: e.clientX, y: e.clientY, feature: 'crm', label: 'Personal CRM' });
                 }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition ${
                   currentView === 'crm'
@@ -553,6 +621,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               </button>
             </div>
+            )}
 
             {/* Folders Section */}
             <div>
@@ -662,31 +731,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </div>
 
-            {/* Tags Section */}
+            {/* Tags Section (Dropdown, collapsed by default) */}
             {tagsList.length > 0 && (
               <div>
-                <div className="px-2 pb-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                  Tags
-                </div>
-                <div className="flex flex-wrap gap-1 px-1">
-                  {tagsList.map(([tag, count]) => {
-                    const isSelected = selectedFilter === `tag:${tag}`;
-                    return (
-                      <button
-                        key={tag}
-                        onClick={() => onSelectFilter(isSelected ? 'all' : `tag:${tag}`)}
-                        className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full transition ${
-                          isSelected
-                            ? 'bg-amber-500 text-white font-medium shadow-sm'
-                            : 'bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        <span>#{tag}</span>
-                        <span className="text-[9px] opacity-70">({count})</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <button
+                  onClick={() => setIsTagsExpanded((v) => !v)}
+                  className="w-full flex items-center justify-between px-2 pb-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-200 transition"
+                >
+                  <span>Tags ({tagsList.length})</span>
+                  {isTagsExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                </button>
+                {isTagsExpanded && (
+                  <div className="flex flex-wrap gap-1 px-1 pt-1">
+                    {tagsList.map(([tag, count]) => {
+                      const isSelected = selectedFilter === `tag:${tag}`;
+                      return (
+                        <button
+                          key={tag}
+                          onClick={() => onSelectFilter(isSelected ? 'all' : `tag:${tag}`)}
+                          className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full transition ${
+                            isSelected
+                              ? 'bg-amber-500 text-white font-medium shadow-sm'
+                              : 'bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <span>#{tag}</span>
+                          <span className="text-[9px] opacity-70">({count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </>
@@ -970,6 +1045,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Right-click context menu to hide side options */}
+      {featureMenu && onHideFeature && (
+        <>
+          <div className="fixed inset-0 z-[200]" onClick={() => setFeatureMenu(null)} />
+          <div
+            className="fixed z-[201] bg-white dark:bg-[#252525] rounded-xl shadow-xl border border-black/10 dark:border-white/10 py-1 min-w-[180px]"
+            style={{ top: featureMenu.y, left: featureMenu.x }}
+          >
+            <div className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider border-b border-black/5 dark:border-white/5">
+              {featureMenu.label}
+            </div>
+            <button
+              onClick={() => {
+                onHideFeature(featureMenu.feature);
+                setFeatureMenu(null);
+              }}
+              className="w-full text-left px-3 py-2 text-xs text-red-600 dark:text-red-400 hover:bg-black/5 dark:hover:bg-white/5 transition"
+            >
+              Hide from sidebar (restore in Settings)
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 };
