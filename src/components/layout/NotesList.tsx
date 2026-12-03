@@ -226,7 +226,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       )}
 
       {/* Note Cards List */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1.5 scrollbar-thin">
+      <div className="flex-1 overflow-y-auto p-2 space-y-1.5 scrollbar-thin scroll-smooth overscroll-contain [-webkit-overflow-scrolling:touch]">
         {sortedNotes.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-48 text-center text-slate-400 p-4">
             <FileText className="w-8 h-8 stroke-1 mb-2 text-slate-300" />

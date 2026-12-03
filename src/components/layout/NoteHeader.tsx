@@ -166,8 +166,8 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
         </div>
       )}
 
-      {/* Top Document Tabs (OneNote / Browser style) */}
-      <div className="flex items-center overflow-x-auto px-4 pt-2 gap-1 border-b border-black/5 dark:border-white/5 scrollbar-none">
+      {/* Top Document Tabs (OneNote / Browser style - desktop only) */}
+      <div className="hidden md:flex items-center overflow-x-auto px-4 pt-2 gap-1 border-b border-black/5 dark:border-white/5 scrollbar-none">
         {openTabs.map((tab) => {
           const isActive = tab.id === activeNoteId;
           return (
@@ -271,7 +271,7 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
         </div>
 
         {/* Right Actions: Undo/Redo, View Mode, Link View, Style, Pin, Export, Delete */}
-        <div className="flex items-center gap-1 flex-wrap">
+        <div className="flex items-center gap-1 flex-nowrap overflow-x-auto scrollbar-none w-full md:w-auto">
           {/* Undo / Redo controls */}
           <div className="flex items-center bg-black/5 dark:bg-white/5 p-0.5 rounded-lg">
             <button
@@ -300,51 +300,33 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
             </button>
           </div>
 
+          {/* Mobile compact View Mode selector */}
+          <select
+            value={note.viewMode}
+            onChange={(e) => onUpdateNote({ ...note, viewMode: e.target.value as any })}
+            className="md:hidden text-xs font-medium bg-black/5 dark:bg-white/5 rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none"
+            aria-label="Note mode"
+          >
+            <option value="document">Write</option>
+            <option value="canvas">Draw</option>
+            <option value="timeline">Timeline</option>
+            <option value="both">Write + Draw</option>
+          </select>
+
           <div className="w-[1px] h-4 bg-black/10 dark:bg-white/10 mx-0.5" />
 
-          {/* View Mode Toggle (Document / Canvas / Timeline / Split) */}
-          <div className="flex items-center bg-black/5 dark:bg-white/5 p-0.5 rounded-lg text-xs">
-            <button
-              onClick={() => onUpdateNote({ ...note, viewMode: 'document' })}
-              className={`px-2 py-1 rounded-md transition font-medium ${
-                note.viewMode === 'document'
-                  ? 'bg-white dark:bg-[#252525] text-slate-800 dark:text-slate-100 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
-            >
-              Document
-            </button>
-            <button
-              onClick={() => onUpdateNote({ ...note, viewMode: 'canvas' })}
-              className={`px-2 py-1 rounded-md transition font-medium ${
-                note.viewMode === 'canvas'
-                  ? 'bg-white dark:bg-[#252525] text-slate-800 dark:text-slate-100 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
-            >
-              Canvas
-            </button>
-            <button
-              onClick={() => onUpdateNote({ ...note, viewMode: 'timeline' })}
-              className={`px-2 py-1 rounded-md transition font-medium ${
-                note.viewMode === 'timeline'
-                  ? 'bg-white dark:bg-[#252525] text-slate-800 dark:text-slate-100 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
-            >
-              Timeline
-            </button>
-            <button
-              onClick={() => onUpdateNote({ ...note, viewMode: 'both' })}
-              className={`px-2 py-1 rounded-md transition font-medium ${
-                note.viewMode === 'both'
-                  ? 'bg-white dark:bg-[#252525] text-slate-800 dark:text-slate-100 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
-            >
-              Split
-            </button>
-          </div>
+          {/* Unified View Mode Dropdown (Write / Draw / Timeline / Write + Draw) */}
+          <select
+            value={note.viewMode}
+            onChange={(e) => onUpdateNote({ ...note, viewMode: e.target.value as any })}
+            className="text-xs font-medium bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 rounded-lg px-2.5 py-1 text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer transition"
+            aria-label="Note mode"
+          >
+            <option value="document">Write</option>
+            <option value="canvas">Draw</option>
+            <option value="timeline">Timeline</option>
+            <option value="both">Write + Draw</option>
+          </select>
 
           <div className="w-[1px] h-4 bg-black/10 dark:bg-white/10 mx-0.5" />
 

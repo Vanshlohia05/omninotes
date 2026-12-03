@@ -147,7 +147,15 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   paraPickerShown: false,
   crmPickerShown: false,
   todoPickerShown: false,
-  clusters: [],
+  clusters: [
+    {
+      id: 'cluster-getting-started',
+      label: '📌 Getting Started',
+      noteIds: ['note-master-guide', 'note-welcome'],
+      isCollapsed: false,
+      createdAt: Date.now(),
+    },
+  ],
   quickDumpFolderId: undefined,
   recentSearches: [],
 };

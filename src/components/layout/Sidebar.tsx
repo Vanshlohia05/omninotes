@@ -563,65 +563,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </div>
 
-            {/* Second Brain (PARA Method) */}
-            {hasFeature('para') && (
-            <div className="space-y-0.5">
-              <button
-                onClick={() => {
-                  onSelectView?.('para');
-                  onCloseMobile?.();
-                }}
-                onContextMenu={(e) => {
-                  if (!onHideFeature) return;
-                  e.preventDefault();
-                  setFeatureMenu({ x: e.clientX, y: e.clientY, feature: 'para', label: 'PARA Vault' });
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition ${
-                  currentView === 'para'
-                    ? 'bg-purple-100/80 dark:bg-purple-950/50 text-purple-900 dark:text-purple-200 font-semibold'
-                    : 'hover:bg-black/5 dark:hover:bg-white/5'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <Layers className="w-3.5 h-3.5 text-purple-600" />
-                  <span>PARA Vault</span>
-                </div>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-mono">
-                  {paraCount}
-                </span>
-              </button>
-            </div>
-            )}
-
-            {/* Personal CRM */}
-            {hasFeature('crm') && (
-            <div className="space-y-0.5">
-              <button
-                onClick={() => {
-                  onSelectView?.('crm');
-                  onCloseMobile?.();
-                }}
-                onContextMenu={(e) => {
-                  if (!onHideFeature) return;
-                  e.preventDefault();
-                  setFeatureMenu({ x: e.clientX, y: e.clientY, feature: 'crm', label: 'Personal CRM' });
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition ${
-                  currentView === 'crm'
-                    ? 'bg-rose-100/80 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 font-semibold'
-                    : 'hover:bg-black/5 dark:hover:bg-white/5'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <Users className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Personal CRM</span>
-                </div>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-mono">
-                  {crmCount}
-                </span>
-              </button>
-            </div>
-            )}
+            {/* Journals Section (removed PARA Vault and Personal CRM from sidebar) */}
 
             {/* Folders Section */}
             <div>
