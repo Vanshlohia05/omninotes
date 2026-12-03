@@ -166,7 +166,11 @@ export function loadPreferences(): UserPreferences {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return { ...DEFAULT_PREFERENCES };
-    return { ...DEFAULT_PREFERENCES, ...JSON.parse(raw) };
+    const parsed = { ...DEFAULT_PREFERENCES, ...JSON.parse(raw) };
+    if (!parsed.clusters || parsed.clusters.length === 0) {
+      parsed.clusters = DEFAULT_PREFERENCES.clusters;
+    }
+    return parsed;
   } catch {
     return { ...DEFAULT_PREFERENCES };
   }

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Pin,
   Clock,
@@ -71,6 +71,25 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
   onBackToNotes
 }) => {
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isExportOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(target) &&
+        exportBtnRef.current &&
+        !exportBtnRef.current.contains(target)
+      ) {
+        setIsExportOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [isExportOpen]);
   const [isStyleOpen, setIsStyleOpen] = useState(false);
   const [isLinkViewOpen, setIsLinkViewOpen] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
@@ -551,60 +570,14 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
           </button>
 
           {/* Share / Export Menu */}
-          <div className="relative">
-            <button
-              onClick={() => setIsExportOpen(!isExportOpen)}
-              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5 transition flex items-center gap-1 text-xs"
-              title="Share & Export"
-            >
-              <Share2 className="w-4 h-4" />
-            </button>
-
-            {isExportOpen && (
-              <div className="absolute right-0 top-10 w-48 p-1.5 rounded-xl bg-white/95 dark:bg-[#252525]/95 backdrop-blur-md shadow-apple-floating border border-black/10 dark:border-white/10 z-50 space-y-0.5">
-                <button
-                  onClick={() => {
-                    exportService.exportToPdf(note);
-                    setIsExportOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-red-500" />
-                  Export as PDF
-                </button>
-                <button
-                  onClick={async () => {
-                    await exportService.exportToDocx(note);
-                    setIsExportOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-blue-500" />
-                  Export as Word (DOCX)
-                </button>
-                <button
-                  onClick={() => {
-                    exportService.exportToJson(note);
-                    setIsExportOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-amber-500" />
-                  Export as JSON
-                </button>
-                <button
-                  onClick={() => {
-                    exportService.exportToMarkdown(note);
-                    setIsExportOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-emerald-500" />
-                  Export as Markdown
-                </button>
-              </div>
-            )}
-          </div>
+          <button
+            ref={exportBtnRef}
+            onClick={() => setIsExportOpen(!isExportOpen)}
+            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5 transition flex items-center gap-1 text-xs"
+            title="Share & Export"
+          >
+            <Share2 className="w-4 h-4" />
+          </button>
 
           {/* Delete / Move to Trash */}
           <button
@@ -616,6 +589,96 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Export / Share Dropdown (closes on any outside tap/click) */}
+      {isExportOpen && (
+          <div
+            ref={exportMenuRef}
+            className="absolute right-3 top-14 md:top-20 w-52 max-w-[calc(100vw-24px)] p-1.5 rounded-xl bg-white/95 dark:bg-[#252525]/95 backdrop-blur-md shadow-apple-floating border border-black/10 dark:border-white/10 z-[120] space-y-0.5"
+          >
+            <button
+              onClick={async () => {
+                const text = `${note.title || 'Untitled'}\n\n${note.blocks.map((b) => b.content).filter(Boolean).join('\n')}`;
+                if (navigator.share) {
+                  try {
+                    await navigator.share({ title: note.title || 'OmniNotes', text });
+                    setIsExportOpen(false);
+                    return;
+                  } catch {
+                    // fallback to clipboard
+                  }
+                }
+                await navigator.clipboard?.writeText(text);
+                setIsExportOpen(false);
+                alert('Note copied to clipboard!');
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg text-left"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Share / Copy Text
+            </button>
+            <button
+              onClick={() => {
+                exportService.exportToPdf(note);
+                setIsExportOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
+            >
+              <FileDown className="w-3.5 h-3.5 text-red-500" />
+              Export as PDF
+            </button>
+            <button
+              onClick={async () => {
+                await exportService.exportToDocx(note);
+                setIsExportOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
+            >
+              <FileDown className="w-3.5 h-3.5 text-blue-500" />
+              Export as Word (DOCX)
+            </button>
+            <button
+              onClick={() => {
+                exportService.exportToJson(note);
+                setIsExportOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
+            >
+              <FileDown className="w-3.5 h-3.5 text-amber-500" />
+              Export as JSON
+            </button>
+            <button
+              onClick={() => {
+                exportService.exportToTxt(note);
+                setIsExportOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
+            >
+              <FileDown className="w-3.5 h-3.5 text-slate-500" />
+              Export as TXT
+            </button>
+            <button
+              onClick={() => {
+                exportService.exportToHtml(note);
+                setIsExportOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
+            >
+              <FileDown className="w-3.5 h-3.5 text-purple-500" />
+              Export as HTML
+            </button>
+            <button
+              onClick={() => {
+                exportService.exportToMarkdown(note);
+                setIsExportOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg text-left"
+            >
+              <FileDown className="w-3.5 h-3.5 text-emerald-500" />
+              Export as Markdown
+            </button>
+          </div>
+      )}
 
       {/* Note Title Input */}
       <div className="px-6 py-2">

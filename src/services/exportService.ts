@@ -248,6 +248,79 @@ export const exportService = {
   },
 
   /**
+   * Export Note as plain TXT
+   */
+  exportToTxt(note: NoteItem): void {
+    const lines: string[] = [
+      note.title || 'Untitled Note',
+      `Created: ${new Date(note.createdAt).toLocaleString()}`,
+      note.tags.length ? `Tags: ${note.tags.map((t) => `#${t}`).join(' ')}` : '',
+      '----------------------------------------',
+      ''
+    ];
+    for (const b of note.blocks) {
+      if (b.type === 'divider') {
+        lines.push('---');
+      } else if (b.type === 'task') {
+        lines.push(`${b.checked ? '[x]' : '[ ]'} ${b.content}`);
+      } else if (b.type === 'bullet') {
+        lines.push(`• ${b.content}`);
+      } else if (b.type === 'table' && b.tableData) {
+        lines.push(b.tableData.headers.join(' | '));
+        b.tableData.rows.forEach((r) => lines.push(r.join(' | ')));
+      } else if (b.content) {
+        lines.push(b.content);
+      }
+    }
+    const blob = new Blob([lines.filter((l) => l !== undefined).join('\n')], { type: 'text/plain;charset=utf-8' });
+    const filename = `${(note.title || 'untitled').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.txt`;
+    saveBlobAs(blob, filename);
+  },
+
+  /**
+   * Export Note as standalone HTML file
+   */
+  exportToHtml(note: NoteItem): void {
+    const bodyHtml = note.blocks
+      .map((b) => {
+        if (b.type === 'h1') return `<h1>${b.content}</h1>`;
+        if (b.type === 'h2') return `<h2>${b.content}</h2>`;
+        if (b.type === 'h3') return `<h3>${b.content}</h3>`;
+        if (b.type === 'h4') return `<h4>${b.content}</h4>`;
+        if (b.type === 'bullet') return `<li>${b.content}</li>`;
+        if (b.type === 'number') return `<div>1. ${b.content}</div>`;
+        if (b.type === 'task')
+          return `<div><input type="checkbox" ${b.checked ? 'checked' : ''} disabled/> ${b.content}</div>`;
+        if (b.type === 'quote') return `<blockquote>${b.content}</blockquote>`;
+        if (b.type === 'callout') return `<div style="background:#fef9c3;padding:12px;border-radius:8px;">💡 ${b.content}</div>`;
+        if (b.type === 'divider') return `<hr/>`;
+        if (b.type === 'table' && b.tableData) {
+          return `<table border="1" cellspacing="0" cellpadding="6"><thead><tr>${b.tableData.headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${b.tableData.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+        }
+        return `<p>${b.content || ''}</p>`;
+      })
+      .join('\n');
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${note.title || 'Untitled Note'}</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:800px;margin:40px auto;padding:0 20px;line-height:1.6;color:#1f2937}blockquote{border-left:4px solid #f59e0b;padding-left:14px;color:#4b5563;font-style:italic}</style>
+</head>
+<body>
+<h1>${note.title || 'Untitled Note'}</h1>
+<p style="color:#6b7280;font-size:13px">Created: ${new Date(note.createdAt).toLocaleString()}</p>
+${bodyHtml}
+</body>
+</html>`;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const filename = `${(note.title || 'untitled').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.html`;
+    saveBlobAs(blob, filename);
+  },
+
+  /**
    * Export Note as JSON
    */
   exportToJson(note: NoteItem): void {
@@ -462,5 +535,5 @@ function saveBlobAs(blob: Blob, filename: string) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
